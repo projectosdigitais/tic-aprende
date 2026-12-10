@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+.wrangler/
+.dev.vars
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+Thumbs.db
+# Nunca enviar chaves da conta de serviço
+*service-account*.json
+*firebase-adminsdk*.json
