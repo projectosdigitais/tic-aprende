@@ -27,6 +27,21 @@ const TITULOS_UNIDADES: Record<number, Record<number, string>> = {
     2: 'Introdução à Programação',
     3: 'Programação em Scratch',
   },
+  10: {
+    1: 'Fundamentos de Desenvolvimento Web e Aplicações Práticas das TIC',
+    2: 'Introdução à Robótica e sua Programação',
+    3: 'Inteligência Artificial e suas Aplicações no contexto STEM',
+  },
+  11: {
+    1: 'Fundamentos de Base de Dados e sua Aplicação',
+    2: 'Páginas Web Dinâmicas',
+    3: 'Trabalho com Projectos STEM',
+  },
+  12: {
+    1: 'Introdução Prática às Redes de Computadores',
+    2: 'Tecnologias Assistivas',
+    3: 'Trabalho com Projectos STEM voltados para as Tecnologias Assistivas',
+  },
 };
 
 const esquemaOpcao = z.object({
