@@ -30,10 +30,10 @@ conteudos.get('/classes/:id/unidades', exigirAutenticacao, async (c) => {
   const [classe, unidades, licoes] = await c.env.DB.batch([
     c.env.DB.prepare('SELECT id, nome, descricao FROM classes WHERE id = ?1').bind(id),
     c.env.DB.prepare(
-      'SELECT id, titulo, descricao FROM unidades WHERE classe_id = ?1 ORDER BY ordem, id'
+      'SELECT id, titulo, descricao, trimestre, numero FROM unidades WHERE classe_id = ?1 ORDER BY ordem, id'
     ).bind(id),
     c.env.DB.prepare(
-      `SELECT l.id, l.unidade_id, l.slug, l.titulo, l.resumo, l.duracao_min
+      `SELECT l.id, l.unidade_id, l.slug, l.titulo, l.tema, l.subtema, l.resumo, l.duracao_min
          FROM licoes l JOIN unidades u ON u.id = l.unidade_id
         WHERE u.classe_id = ?1 AND l.publicado = 1
         ORDER BY u.ordem, l.ordem, l.id`
@@ -43,7 +43,7 @@ conteudos.get('/classes/:id/unidades', exigirAutenticacao, async (c) => {
   const infoClasse = classe.results[0];
   if (!infoClasse) return c.json({ erro: 'Classe não encontrada.' }, 404);
 
-  const lista = (unidades.results as { id: number; titulo: string; descricao: string }[]).map((u) => ({
+  const lista = (unidades.results as { id: number; titulo: string; descricao: string; trimestre?: string; numero?: number }[]).map((u) => ({
     ...u,
     licoes: (licoes.results as { unidade_id: number }[]).filter((l) => l.unidade_id === u.id),
   }));
@@ -59,7 +59,8 @@ conteudos.get('/licoes/:slug', exigirAutenticacao, async (c) => {
 
   const licao = await c.env.DB.prepare(
     `SELECT l.id, l.slug, l.titulo, l.resumo, l.conteudo, l.duracao_min, l.actualizado_em,
-            u.titulo AS unidade, u.classe_id AS classe
+            l.disciplina, l.trimestre, l.tema, l.subtema, l.objectivos, l.sugestoes,
+            u.titulo AS unidade, u.numero AS unidade_numero, u.classe_id AS classe
        FROM licoes l JOIN unidades u ON u.id = l.unidade_id
       WHERE l.slug = ?1 AND l.publicado = 1`
   )

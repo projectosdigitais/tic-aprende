@@ -1842,3 +1842,73 @@ select {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Currículo por Trimestre, Temas e Blocos Didácticos -------- */
+
+.trimestre-titulo {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  padding: 0.18rem 0.65rem;
+  border: 2px solid var(--tinta);
+  border-radius: 999px;
+  background: var(--mostarda-clara);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tema-grupo {
+  margin-top: 0.9rem;
+}
+
+.tema-grupo__titulo {
+  font-size: 1rem;
+  color: var(--quadro);
+  margin: 0 0 0.45rem 0.15rem;
+}
+
+.licao__titulo-principal {
+  font-size: clamp(1.5rem, 5vw, 1.95rem);
+  margin-bottom: 1rem;
+}
+
+.bloco-didactico {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 2px solid var(--tinta);
+  border-radius: 14px;
+  background: var(--papel);
+}
+
+.bloco-didactico h3 {
+  font-size: 1.08rem;
+  margin-bottom: 0.45rem;
+  color: var(--quadro);
+}
+
+.bloco-didactico--objectivos {
+  background: #eaf4ee;
+}
+
+.bloco-didactico--resumo {
+  background: var(--mostarda-clara);
+}
+
+.bloco-didactico--sugestoes {
+  background: var(--tijolo-claro);
+}
+
+.explicacao-bloco {
+  margin-top: 0.6rem;
+}
+
+.explicacao-caixa {
+  margin-top: 0.65rem;
+  padding: 0.8rem 0.95rem;
+  border: 2px solid var(--tinta);
+  border-radius: 12px;
+  background: var(--mostarda-clara);
+  color: var(--tinta);
+  font-size: 0.95rem;
+}

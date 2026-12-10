@@ -17,7 +17,7 @@ exercicios.get('/', exigirAutenticacao, async (c) => {
   if (classe === null) return c.json({ erro: 'Indique uma classe entre 7 e 12.' }, 400);
 
   const { results } = await c.env.DB.prepare(
-    `SELECT e.id, e.titulo, e.descricao, e.dificuldade, e.classe_id AS classe,
+    `SELECT e.id, e.titulo, e.descricao, e.dificuldade, e.classe_id AS classe, e.trimestre,
             (SELECT COUNT(*) FROM perguntas p WHERE p.exercicio_id = e.id) AS total_perguntas
        FROM exercicios e
       WHERE e.classe_id = ?1 AND e.publicado = 1
@@ -37,9 +37,9 @@ exercicios.get('/:id', exigirAutenticacao, async (c) => {
 
   const [ex, perguntas, opcoes] = await c.env.DB.batch([
     c.env.DB.prepare(
-      'SELECT id, titulo, descricao, dificuldade, classe_id AS classe FROM exercicios WHERE id = ?1 AND publicado = 1'
+      'SELECT id, titulo, descricao, dificuldade, classe_id AS classe, trimestre FROM exercicios WHERE id = ?1 AND publicado = 1'
     ).bind(id),
-    c.env.DB.prepare('SELECT id, enunciado FROM perguntas WHERE exercicio_id = ?1 ORDER BY ordem, id').bind(id),
+    c.env.DB.prepare('SELECT id, enunciado, tipo FROM perguntas WHERE exercicio_id = ?1 ORDER BY ordem, id').bind(id),
     c.env.DB.prepare(
       `SELECT o.id, o.pergunta_id, o.texto
          FROM opcoes o JOIN perguntas p ON p.id = o.pergunta_id

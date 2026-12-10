@@ -14,6 +14,15 @@ import type { Correccao, ExercicioResumo, Pergunta } from '@/lib/tipos';
 type Resposta = { exercicio: Omit<ExercicioResumo, 'total_perguntas'>; perguntas: Pergunta[] };
 const LETRAS = 'ABCDEFGH';
 
+function marcadorOpcao(p: Pergunta, texto: string, indice: number): string {
+  if (p.tipo === 'vf' || p.opcoes.length === 2) {
+    const t = texto.trim().toLowerCase();
+    if (t.startsWith('v')) return 'V';
+    if (t.startsWith('f')) return 'F';
+  }
+  return LETRAS[indice] ?? String(indice + 1);
+}
+
 function Resolver() {
   const idTexto = useSearchParams().get('id') ?? '';
   const id = /^\d{1,9}$/.test(idTexto) ? Number(idTexto) : null;
@@ -22,6 +31,7 @@ function Resolver() {
   const [indice, setIndice] = useState(0);
   const [respostas, setRespostas] = useState<Record<string, number>>({});
   const [resultado, setResultado] = useState<Correccao | null>(null);
+  const [explicacoesAbertas, setExplicacoesAbertas] = useState<Record<number, boolean>>({});
   const [aEnviar, setAEnviar] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
 
@@ -44,6 +54,7 @@ function Resolver() {
     try {
       const r = await api<Correccao>(`/exercicios/${id}/verificar`, { metodo: 'POST', corpo: { respostas } });
       setResultado(r);
+      setExplicacoesAbertas({});
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       setErroEnvio(e instanceof ErroApi ? e.message : 'Não foi possível corrigir.');
@@ -55,8 +66,12 @@ function Resolver() {
   function recomecar() {
     setRespostas({});
     setResultado(null);
+    setExplicacoesAbertas({});
     setIndice(0);
   }
+
+  const alternarExplicacao = (pid: number) =>
+    setExplicacoesAbertas((prev) => ({ ...prev, [pid]: !prev[pid] }));
 
   const voltar = dados ? `/exercicios/?classe=${dados.exercicio.classe}` : '/exercicios/';
 
@@ -79,6 +94,7 @@ function Resolver() {
 
           {perguntas.map((p, i) => {
             const c = resultado.correccao.find((x) => x.perguntaId === p.id);
+            const aberta = Boolean(explicacoesAbertas[p.id]);
             return (
               <article key={p.id} className="revisao">
                 <span className="pergunta__numero">
@@ -91,13 +107,27 @@ function Resolver() {
                     const errada = !certa && o.id === c?.escolhida;
                     return (
                       <div key={o.id} className={`opcao${certa ? ' opcao--certa' : ''}${errada ? ' opcao--errada' : ''}`}>
-                        <span className="opcao__letra">{certa ? <IconeCerto width={18} height={18} /> : LETRAS[j]}</span>
+                        <span className="opcao__letra">
+                          {certa ? <IconeCerto width={18} height={18} /> : marcadorOpcao(p, o.texto, j)}
+                        </span>
                         {o.texto}
                       </div>
                     );
                   })}
                 </div>
-                {c?.explicacao && <p>💡 {c.explicacao}</p>}
+                {c?.explicacao && (
+                  <div className="explicacao-bloco">
+                    <button
+                      type="button"
+                      className={`botao botao--pequeno ${c.acertou ? 'botao--contorno' : 'botao--mostarda'}`}
+                      onClick={() => alternarExplicacao(p.id)}
+                      aria-expanded={aberta}
+                    >
+                      {aberta ? 'Ocultar explicação' : c.acertou ? 'Ver explicação' : 'Pedir explicação do erro'}
+                    </button>
+                    {aberta && <p className="explicacao-caixa">{c.explicacao}</p>}
+                  </div>
+                )}
               </article>
             );
           })}
@@ -120,7 +150,7 @@ function Resolver() {
             <span style={{ width: `${((indice + 1) / total) * 100}%` }} />
           </div>
           <span className="pergunta__numero">
-            Pergunta {indice + 1} de {total}
+            Pergunta {indice + 1} de {total} · {actual.tipo === 'vf' ? 'Verdadeiro ou Falso' : 'Múltipla escolha'}
           </span>
           <h2 className="pergunta__enunciado">{actual.enunciado}</h2>
 
@@ -134,7 +164,7 @@ function Resolver() {
                 className="opcao"
                 onClick={() => setRespostas((r) => ({ ...r, [String(actual.id)]: o.id }))}
               >
-                <span className="opcao__letra">{LETRAS[j]}</span>
+                <span className="opcao__letra">{marcadorOpcao(actual, o.texto, j)}</span>
                 {o.texto}
               </button>
             ))}

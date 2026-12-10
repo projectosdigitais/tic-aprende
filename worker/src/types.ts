@@ -11,6 +11,7 @@ export interface Env {
   // Segredos (definidos via `wrangler secret put` no GitHub Actions)
   FIREBASE_CLIENT_EMAIL: string;
   FIREBASE_PRIVATE_KEY: string;
+  SYNC_SECRET?: string;
 }
 
 export interface Utilizador {

@@ -66,6 +66,10 @@ jobs:
       - name: Definir segredos do Worker
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -erj '.client_email' | npx wrangler secret put FIREBASE_CLIENT_EMAIL
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -erj '.private_key' | npx wrangler secret put FIREBASE_PRIVATE_KEY
+          if [ -n "$SYNC_SECRET" ]; then
+            printf '%s' "$SYNC_SECRET" | npx wrangler secret put SYNC_SECRET
+          fi

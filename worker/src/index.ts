@@ -9,6 +9,7 @@ import perfil from './routes/perfil';
 import conteudos from './routes/conteudos';
 import exercicios from './routes/exercicios';
 import livros from './routes/livros';
+import sync from './routes/sync';
 
 const app = new Hono<AppEnv>();
 
@@ -40,17 +41,18 @@ app.use('*', async (c, next) => {
   return middleware(c, next);
 });
 
-// 3) Bloqueia métodos não usados e corpos grandes
+// 3) Bloqueia métodos não usados e corpos grandes (2 MB só na sincronização admin; 16 KB no resto)
 app.use('*', async (c, next) => {
   if (!['GET', 'POST', 'PATCH', 'OPTIONS'].includes(c.req.method)) {
     return c.json({ erro: 'Método não permitido.' }, 405);
   }
   await next();
 });
-app.use(
-  '*',
-  bodyLimit({ maxSize: 16 * 1024, onError: (c) => c.json({ erro: 'Pedido demasiado grande.' }, 413) })
-);
+app.use('/v1/admin/*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ erro: 'Lote demasiado grande.' }, 413) }));
+app.use('*', async (c, next) => {
+  if (c.req.path.startsWith('/v1/admin/')) return next();
+  return bodyLimit({ maxSize: 16 * 1024, onError: (ctx) => ctx.json({ erro: 'Pedido demasiado grande.' }, 413) })(c, next);
+});
 
 // 4) API versionada
 const v1 = new Hono<AppEnv>();
@@ -61,6 +63,7 @@ v1.route('/perfil', perfil);
 v1.route('/', conteudos);
 v1.route('/exercicios', exercicios);
 v1.route('/livros', livros);
+v1.route('/admin', sync);
 
 app.route('/v1', v1);
 

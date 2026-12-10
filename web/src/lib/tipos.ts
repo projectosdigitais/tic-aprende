@@ -26,6 +26,8 @@ export interface LicaoResumo {
   id: number;
   slug: string;
   titulo: string;
+  tema?: string;
+  subtema?: string;
   resumo: string;
   duracao_min: number;
 }
@@ -34,6 +36,8 @@ export interface Unidade {
   id: number;
   titulo: string;
   descricao: string;
+  trimestre?: string;
+  numero?: number;
   licoes: LicaoResumo[];
 }
 
@@ -45,6 +49,13 @@ export interface Licao {
   conteudo: string;
   duracao_min: number;
   unidade: string;
+  unidade_numero?: number;
+  disciplina?: string;
+  trimestre?: string;
+  tema?: string;
+  subtema?: string;
+  objectivos?: string;
+  sugestoes?: string;
   classe: number;
   actualizado_em: string;
 }
@@ -55,12 +66,14 @@ export interface ExercicioResumo {
   descricao: string;
   dificuldade: 'facil' | 'medio' | 'dificil';
   classe: number;
+  trimestre?: string;
   total_perguntas: number;
 }
 
 export interface Pergunta {
   id: number;
   enunciado: string;
+  tipo?: 'multipla' | 'vf';
   opcoes: { id: number; texto: string }[];
 }
 
