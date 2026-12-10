@@ -1,11 +1,24 @@
 'use client';
 
-import { useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faUserPen,
+  faRightFromBracket,
+  faCheck,
+  faPhone,
+  faSchool,
+  faEnvelope,
+  faGraduationCap,
+  faShieldHalved,
+  faSpinner,
+} from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
-import Estrutura from '@/components/Estrutura';
+import AppShell from '@/components/AppShell';
 import { useAuth } from '@/context/AuthContext';
-import { api, ErroApi } from '@/lib/api';
+import { apiAuth, ErroApi } from '@/lib/api';
+import { limparCelular, sanitizarInputVivo, sanitizarTexto, validarCelular, validarEscola, validarNome } from '@/lib/sanitizacao';
 import { CLASSES, nomeClasse } from '@/lib/util';
 import type { Perfil } from '@/lib/tipos';
 
@@ -28,25 +41,34 @@ function VerPerfil() {
 
   async function guardar(ev: FormEvent) {
     ev.preventDefault();
-    setOcupado(true);
-    setErros({});
     setMensagem(null);
+    const e: Record<string, string> = {};
+    const eNome = validarNome(form.nome);
+    const eCel = validarCelular(form.celular);
+    const eEsc = validarEscola(form.escola);
+    if (eNome) e.nome = eNome;
+    if (eCel) e.celular = eCel;
+    if (eEsc) e.escola = eEsc;
+    setErros(e);
+    if (Object.keys(e).length > 0) return;
+
+    setOcupado(true);
     try {
-      const { perfil: p } = await api<{ perfil: Perfil }>('/perfil', {
+      const { perfil: p } = await apiAuth<{ perfil: Perfil }>('/perfil', {
         metodo: 'PATCH',
         corpo: {
-          nome: form.nome.trim(),
-          celular: form.celular.replace(/[\s().-]/g, ''),
+          nome: sanitizarTexto(form.nome, 80),
+          celular: limparCelular(form.celular),
           classe: Number(form.classe),
-          escola: form.escola.trim(),
+          escola: sanitizarTexto(form.escola, 120),
         },
       });
       definirPerfil(p);
       setEditar(false);
-      setMensagem({ tipo: 'ok', texto: 'Perfil actualizado.' });
-    } catch (e) {
-      if (e instanceof ErroApi && e.campos) setErros(e.campos);
-      setMensagem({ tipo: 'erro', texto: e instanceof ErroApi ? e.message : 'Não foi possível guardar.' });
+      setMensagem({ tipo: 'ok', texto: 'Dados actualizados com sucesso.' });
+    } catch (err) {
+      if (err instanceof ErroApi && err.campos) setErros(err.campos);
+      setMensagem({ tipo: 'erro', texto: err instanceof ErroApi ? err.message : 'Não foi possível guardar.' });
     } finally {
       setOcupado(false);
     }
@@ -57,55 +79,76 @@ function VerPerfil() {
     router.replace('/');
   }
 
-  const campo = (k: keyof typeof form, rotulo: string, extra: InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <div className={`campo${erros[k] ? ' campo--erro' : ''}`}>
-      <label htmlFor={k}>{rotulo}</label>
-      <input id={k} value={form[k]} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} {...extra} />
-      {erros[k] && <span className="campo__erro">{erros[k]}</span>}
-    </div>
-  );
-
   return (
-    <Estrutura titulo="Perfil" voltarPara="/dashboard/">
-      <section className="cartao-perfil">
-        <span className="avatar" aria-hidden>
+    <AppShell titulo="Meu Perfil" subtitulo="Dados pessoais e preferências académicas" voltarPara="/dashboard/">
+      <section className="perfil-hero">
+        <span className="avatar avatar--lg" aria-hidden>
           {perfil.nome.trim().charAt(0).toUpperCase()}
         </span>
         <div>
           <h2>{perfil.nome}</h2>
-          <span className="etiqueta">{ehProfessor ? 'Professor' : 'Estudante'}</span>
+          <div className="dash-saudacao__chips">
+            <span className="badge badge--verde">{ehProfessor ? 'Professor' : 'Estudante'}</span>
+            <span className="badge badge--neutro">{nomeClasse(perfil.classe)}</span>
+          </div>
         </div>
       </section>
 
       {mensagem && (
-        <p className={`alerta${mensagem.tipo === 'ok' ? ' alerta--ok' : ''}`} role="status" style={{ marginBottom: '1rem' }}>
+        <p className={`alerta-inline${mensagem.tipo === 'ok' ? ' alerta-inline--ok' : ''}`} role="status">
           {mensagem.texto}
         </p>
       )}
 
       {!editar ? (
-        <>
-          <dl className="dados">
-            <div><dt>Celular</dt><dd>{perfil.celular}</dd></div>
-            <div><dt>{ehProfessor ? 'Classe que lecciona' : 'Classe'}</dt><dd>{nomeClasse(perfil.classe)}</dd></div>
-            <div><dt>Escola</dt><dd>{perfil.escola}</dd></div>
-            <div><dt>Email</dt><dd>{perfil.email ?? '—'}</dd></div>
-            <div><dt>Entrada</dt><dd>{perfil.provedor === 'google.com' ? 'Conta Google' : 'Email e senha'}</dd></div>
+        <div className="perfil-card">
+          <dl className="perfil-dados">
+            <div>
+              <dt><FontAwesomeIcon icon={faPhone} /> Celular</dt>
+              <dd>{perfil.celular}</dd>
+            </div>
+            <div>
+              <dt><FontAwesomeIcon icon={faGraduationCap} /> {ehProfessor ? 'Classe que lecciona' : 'Classe'}</dt>
+              <dd>{nomeClasse(perfil.classe)}</dd>
+            </div>
+            <div>
+              <dt><FontAwesomeIcon icon={faSchool} /> Escola</dt>
+              <dd>{perfil.escola}</dd>
+            </div>
+            <div>
+              <dt><FontAwesomeIcon icon={faEnvelope} /> Email</dt>
+              <dd>{perfil.email ?? '—'}</dd>
+            </div>
+            <div>
+              <dt><FontAwesomeIcon icon={faShieldHalved} /> Autenticação</dt>
+              <dd>{perfil.provedor === 'google.com' ? 'Conta Google' : 'Email e Senha'}</dd>
+            </div>
           </dl>
-          <div className="formulario">
-            <button type="button" className="botao botao--papel botao--bloco" onClick={() => setEditar(true)}>
-              Editar dados
+
+          <div className="linha-accoes">
+            <button type="button" className="btn btn--primario" onClick={() => setEditar(true)}>
+              <FontAwesomeIcon icon={faUserPen} /> Editar dados
             </button>
-            <button type="button" className="botao botao--contorno botao--bloco" onClick={terminarSessao}>
-              Terminar sessão
+            <button type="button" className="btn btn--fantasma-perigo" onClick={terminarSessao}>
+              <FontAwesomeIcon icon={faRightFromBracket} /> Terminar sessão
             </button>
           </div>
-        </>
+        </div>
       ) : (
-        <form className="formulario" onSubmit={guardar} noValidate>
-          {campo('nome', 'Nome completo', { maxLength: 80, autoComplete: 'name' })}
-          {campo('celular', 'Número de celular', { maxLength: 20, type: 'tel', inputMode: 'tel' })}
-          <div className={`campo${erros.classe ? ' campo--erro' : ''}`}>
+        <form className="perfil-card form" onSubmit={guardar} noValidate>
+          <div className={`campo${erros.nome ? ' campo--erro' : ''}`}>
+            <label htmlFor="nome">Nome completo</label>
+            <input id="nome" maxLength={80} value={form.nome} onChange={(e) => setForm((f) => ({ ...f, nome: sanitizarInputVivo(e.target.value, 80) }))} />
+            {erros.nome && <span className="campo__erro">{erros.nome}</span>}
+          </div>
+
+          <div className={`campo${erros.celular ? ' campo--erro' : ''}`}>
+            <label htmlFor="celular">Número de celular</label>
+            <input id="celular" type="tel" maxLength={16} value={form.celular} onChange={(e) => setForm((f) => ({ ...f, celular: limparCelular(e.target.value) }))} />
+            {erros.celular && <span className="campo__erro">{erros.celular}</span>}
+          </div>
+
+          <div className="campo">
             <label htmlFor="classe">{ehProfessor ? 'Classe que lecciona' : 'Classe'}</label>
             <select id="classe" value={form.classe} onChange={(e) => setForm((f) => ({ ...f, classe: e.target.value }))}>
               {CLASSES.map((c) => (
@@ -113,19 +156,34 @@ function VerPerfil() {
               ))}
             </select>
           </div>
-          {campo('escola', 'Escola', { maxLength: 120 })}
-          <p className="campo__ajuda">O nível (Estudante/Professor) não pode ser alterado. Contacte o suporte se necessário.</p>
-          <div className="linha-botoes">
-            <button type="button" className="botao botao--contorno" onClick={() => setEditar(false)} disabled={ocupado}>
+
+          <div className={`campo${erros.escola ? ' campo--erro' : ''}`}>
+            <label htmlFor="escola">Escola</label>
+            <input id="escola" maxLength={120} value={form.escola} onChange={(e) => setForm((f) => ({ ...f, escola: sanitizarInputVivo(e.target.value, 120) }))} />
+            {erros.escola && <span className="campo__erro">{erros.escola}</span>}
+          </div>
+
+          <p className="campo__ajuda">Por segurança, o nível (Estudante/Professor) não pode ser alterado directamente.</p>
+
+          <div className="linha-accoes">
+            <button type="button" className="btn btn--contorno" onClick={() => setEditar(false)} disabled={ocupado}>
               Cancelar
             </button>
-            <button type="submit" className="botao" disabled={ocupado}>
-              {ocupado ? 'A guardar…' : 'Guardar'}
+            <button type="submit" className="btn btn--primario" disabled={ocupado}>
+              {ocupado ? (
+                <>
+                  <FontAwesomeIcon icon={faSpinner} spin /> A guardar…
+                </>
+              ) : (
+                <>
+                  <FontAwesomeIcon icon={faCheck} /> Guardar alterações
+                </>
+              )}
             </button>
           </div>
         </form>
       )}
-    </Estrutura>
+    </AppShell>
   );
 }
 

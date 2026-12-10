@@ -1,19 +1,18 @@
 'use client';
 
 import { useEffect, useRef, type ReactNode } from 'react';
-import { IconeFechar } from './Icones';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faXmark } from '@fortawesome/free-solid-svg-icons';
 
 interface Props {
   aberto: boolean;
   aoFechar: () => void;
   titulo: string;
   children: ReactNode;
-  /** "baixo" = folha que sobe do fundo; "lado" = gaveta lateral (menu) */
-  variante?: 'baixo' | 'lado';
+  variante?: 'centro' | 'lado';
 }
 
-/** Modal acessível baseado no <dialog> nativo (Esc fecha, foco preso, backdrop clicável). */
-export default function Modal({ aberto, aoFechar, titulo, children, variante = 'baixo' }: Props) {
+export default function Modal({ aberto, aoFechar, titulo, children, variante = 'centro' }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -36,11 +35,11 @@ export default function Modal({ aberto, aoFechar, titulo, children, variante = '
       <div className="modal__caixa">
         <div className="modal__topo">
           <h2 className="modal__titulo">{titulo}</h2>
-          <button type="button" className="botao-icone" onClick={aoFechar} aria-label="Fechar">
-            <IconeFechar />
+          <button type="button" className="btn-icone" onClick={aoFechar} aria-label="Fechar">
+            <FontAwesomeIcon icon={faXmark} />
           </button>
         </div>
-        {children}
+        <div className="modal__corpo">{children}</div>
       </div>
     </dialog>
   );

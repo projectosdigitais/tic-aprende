@@ -1,21 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { api, ErroApi } from './api';
+import { apiAuth, apiConteudos, ErroApi } from './api';
 
-/** Hook genérico para GET na API com estados de carregamento/erro. */
-export function useApi<T>(caminho: string | null, autenticado = true) {
+export function useApi<T>(caminho: string | null, destino: 'conteudos' | 'auth' = 'conteudos') {
   const [dados, setDados] = useState<T | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(Boolean(caminho));
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
-    if (!caminho) return;
+    if (!caminho) {
+      setCarregando(false);
+      return;
+    }
     const controlo = new AbortController();
     setCarregando(true);
     setErro(null);
-    api<T>(caminho, { autenticado, sinal: controlo.signal })
+    const fn = destino === 'auth' ? apiAuth : apiConteudos;
+    fn<T>(caminho, { sinal: controlo.signal })
       .then((d) => setDados(d))
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -25,7 +28,7 @@ export function useApi<T>(caminho: string | null, autenticado = true) {
         if (!controlo.signal.aborted) setCarregando(false);
       });
     return () => controlo.abort();
-  }, [caminho, autenticado, tentativa]);
+  }, [caminho, destino, tentativa]);
 
   return { dados, erro, carregando, repetir: () => setTentativa((t) => t + 1) };
 }

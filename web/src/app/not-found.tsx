@@ -3,15 +3,15 @@ import Logo from '@/components/Logo';
 
 export default function NaoEncontrado() {
   return (
-    <div className="auth">
-      <div className="auth__topo">
+    <div className="auth-layout">
+      <header className="auth-topo">
         <Logo />
-      </div>
-      <main className="cartao" style={{ textAlign: 'center' }}>
-        <p className="resultado__nota" style={{ color: 'var(--tijolo)' }}>404</p>
-        <h1 className="cartao__titulo">Página não encontrada</h1>
-        <p className="cartao__sub">O endereço pode estar errado ou a página foi removida.</p>
-        <Link href="/" className="botao">
+      </header>
+      <main className="auth-card" style={{ textAlign: 'center' }}>
+        <p style={{ fontSize: '3.2rem', fontWeight: 800, color: 'var(--primaria)', lineHeight: 1 }}>404</p>
+        <h1 className="auth-card__titulo" style={{ marginTop: '0.6rem' }}>Página não encontrada</h1>
+        <p className="auth-card__sub">O endereço pode estar incorrecto ou ter sido movido.</p>
+        <Link href="/" className="btn btn--primario">
           Voltar ao início
         </Link>
       </main>

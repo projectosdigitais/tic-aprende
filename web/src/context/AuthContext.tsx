@@ -3,11 +3,32 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { obterAuth } from '@/lib/firebase';
-import { api, ErroApi } from '@/lib/api';
+import { apiAuth, ErroApi } from '@/lib/api';
 import type { Perfil } from '@/lib/tipos';
 
+const CHAVE_CACHE = 'tic_aprende_perfil_ui';
+
+function lerCache(): Perfil | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_CACHE);
+    return bruto ? (JSON.parse(bruto) as Perfil) : null;
+  } catch {
+    return null;
+  }
+}
+
+function gravarCache(p: Perfil | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (p) sessionStorage.setItem(CHAVE_CACHE, JSON.stringify(p));
+    else sessionStorage.removeItem(CHAVE_CACHE);
+  } catch {
+    /* ignora storage indisponível */
+  }
+}
+
 interface EstadoAuth {
-  /** true enquanto se verifica a sessão e o perfil */
   carregando: boolean;
   utilizador: User | null;
   perfil: Perfil | null;
@@ -21,7 +42,7 @@ const ContextoAuth = createContext<EstadoAuth | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [utilizador, setUtilizador] = useState<User | null>(null);
-  const [perfil, setPerfil] = useState<Perfil | null>(null);
+  const [perfil, setPerfil] = useState<Perfil | null>(() => lerCache());
   const [erroPerfil, setErroPerfil] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const pedidoActual = useRef(0);
@@ -29,16 +50,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const buscarPerfil = useCallback(async (): Promise<Perfil | null> => {
     const id = ++pedidoActual.current;
     try {
-      const { perfil: p } = await api<{ perfil: Perfil }>('/perfil');
+      const { perfil: p } = await apiAuth<{ perfil: Perfil }>('/perfil');
       if (id === pedidoActual.current) {
         setPerfil(p);
+        gravarCache(p);
         setErroPerfil(null);
       }
       return p;
     } catch (e) {
       if (id === pedidoActual.current) {
-        setPerfil(null);
-        setErroPerfil(e instanceof ErroApi && e.estado === 404 ? null : 'Não foi possível carregar o perfil.');
+        if (e instanceof ErroApi && e.estado === 404) {
+          setPerfil(null);
+          gravarCache(null);
+          setErroPerfil(null);
+        } else {
+          setErroPerfil('Não foi possível sincronizar o seu perfil.');
+        }
       }
       return null;
     }
@@ -51,23 +78,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!u) {
         pedidoActual.current++;
         setPerfil(null);
+        gravarCache(null);
         setErroPerfil(null);
         setCarregando(false);
         return;
       }
-      setCarregando(true);
       await buscarPerfil();
       setCarregando(false);
     });
   }, [buscarPerfil]);
 
   const definirPerfil = useCallback((p: Perfil) => {
-    pedidoActual.current++; // invalida pedidos antigos em curso
+    pedidoActual.current++;
     setPerfil(p);
+    gravarCache(p);
     setErroPerfil(null);
   }, []);
 
   const sair = useCallback(async () => {
+    gravarCache(null);
     await signOut(obterAuth());
   }, []);
 

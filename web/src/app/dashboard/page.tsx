@@ -1,28 +1,32 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faBookOpen,
+  faPenToSquare,
+  faTriangleExclamation,
+  faArrowRight,
+  faGraduationCap,
+  faChalkboardUser,
+  faSliders,
+} from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
-import BarraNavegacao from '@/components/BarraNavegacao';
-import MenuLateral from '@/components/MenuLateral';
-import ModalContactos from '@/components/ModalContactos';
+import AppShell from '@/components/AppShell';
 import ModalClasse from '@/components/ModalClasse';
-import ModalInfo, { type SlugInfo } from '@/components/ModalInfo';
-import { IconeContacto, IconeEstudo, IconeLapis, IconeLivro, IconeMenu, IconeSeta } from '@/components/Icones';
 import { useAuth } from '@/context/AuthContext';
-import { useConfig, texto } from '@/lib/useConfig';
+import { useApi } from '@/lib/useApi';
+import { SITE } from '@/data/site';
 import { nomeClasse, primeiroNome, saudacao } from '@/lib/util';
+import type { ErroGuardado } from '@/lib/tipos';
 
 function Painel() {
   const { perfil } = useAuth();
-  const config = useConfig();
-  const [menu, setMenu] = useState(false);
-  const [contactos, setContactos] = useState(false);
-  const [classes, setClasses] = useState(false);
-  const [info, setInfo] = useState<SlugInfo | null>(null);
+  const [modalClasses, setModalClasses] = useState(false);
   const [cumprimento, setCumprimento] = useState(() => saudacao());
+  const { dados: dadosErros } = useApi<{ erros: ErroGuardado[] }>('/meus-erros', 'auth');
 
-  // Actualiza "Bom dia / Boa tarde / Boa noite" se a página ficar aberta
   useEffect(() => {
     const t = setInterval(() => setCumprimento(saudacao()), 60_000);
     return () => clearInterval(t);
@@ -30,74 +34,92 @@ function Painel() {
 
   if (!perfil) return null;
   const ehProfessor = perfil.nivel === 'professor';
+  const totalErros = dadosErros?.erros.length ?? 0;
 
   return (
-    <div className="app app--com-nav">
-      <header className="painel__cabeca">
-        <button type="button" className="botao-icone" aria-label="Abrir menu" onClick={() => setMenu(true)}>
-          <IconeMenu />
-        </button>
-        <span className="painel__marca">
-          TIC<span>-</span>APRENDE
-        </span>
-        <button type="button" className="botao-contactos" onClick={() => setContactos(true)}>
-          <IconeContacto width={20} height={20} /> Contactos
-        </button>
-      </header>
-
-      <p className="painel__subtitulo">{texto(config, 'subtitulo', 'Manual Digital de TIC')}</p>
-
-      <main>
-        <section className="saudacao">
-          <small>{cumprimento},</small>
-          <h2>
-            <em>{primeiroNome(perfil.nome)}</em>
-          </h2>
-          <p>
-            {ehProfessor ? 'Professor' : 'Estudante'} · {nomeClasse(perfil.classe)} · {perfil.escola}
-          </p>
-        </section>
-
-        <button type="button" className="botao-estudar" onClick={() => setClasses(true)}>
-          <span className="botao-estudar__icone">
-            <IconeEstudo />
+    <AppShell modoDashboard>
+      <section className="dash-saudacao">
+        <span className="dash-saudacao__dia">{cumprimento},</span>
+        <h2>{primeiroNome(perfil.nome)}</h2>
+        <div className="dash-saudacao__chips">
+          <span className="badge badge--verde">
+            <FontAwesomeIcon icon={ehProfessor ? faChalkboardUser : faGraduationCap} />{' '}
+            {ehProfessor ? 'Professor' : 'Estudante'}
           </span>
-          <span>
-            <strong>Estudar conteúdo</strong>
-            <small>Escolhe a classe e começa a lição</small>
+          <span className="badge badge--neutro">{nomeClasse(perfil.classe)}</span>
+          <span className="badge badge--suave">{perfil.escola}</span>
+        </div>
+      </section>
+
+      <section className="dash-accoes">
+        {/* Botão principal: Estudar conteúdo → Seleccione a Classe (7ª–12ª) */}
+        <button type="button" className="card-estudar" onClick={() => setModalClasses(true)}>
+          <div className="card-estudar__esq">
+            <span className="card-estudar__icone">
+              <FontAwesomeIcon icon={faBookOpen} />
+            </span>
+            <div>
+              <strong>Estudar conteúdo</strong>
+              <p>Seleccione a classe (7ª à 12ª), filtre unidades, temas e subtemas</p>
+            </div>
+          </div>
+          <span className="card-estudar__seta">
+            <FontAwesomeIcon icon={faArrowRight} />
           </span>
         </button>
 
-        <div className="dupla">
-          <Link href={`/exercicios/?classe=${perfil.classe ?? 7}`} className="mosaico">
-            <IconeLapis />
+        {/* Dois botões modernos lado a lado: Iniciar exercícios | Meus Erros */}
+        <div className="dash-dupla">
+          <Link href={`/exercicios/?classe=${perfil.classe ?? 7}`} className="card-atalho card-atalho--exercicios">
+            <div className="card-atalho__topo">
+              <span className="card-atalho__icone">
+                <FontAwesomeIcon icon={faPenToSquare} />
+              </span>
+              <FontAwesomeIcon icon={faArrowRight} className="card-atalho__seta" />
+            </div>
             <strong>Iniciar exercícios</strong>
+            <small>Testes aleatórios com correcção na hora</small>
           </Link>
-          <Link href="/biblioteca/?filtro=minha" className="mosaico mosaico--tijolo">
-            <IconeLivro />
-            <strong>Meus Livros</strong>
+
+          <Link href="/meus-erros/" className="card-atalho card-atalho--erros">
+            <div className="card-atalho__topo">
+              <span className="card-atalho__icone">
+                <FontAwesomeIcon icon={faTriangleExclamation} />
+              </span>
+              {totalErros > 0 ? (
+                <span className="contador-erros">{totalErros}</span>
+              ) : (
+                <FontAwesomeIcon icon={faArrowRight} className="card-atalho__seta" />
+              )}
+            </div>
+            <strong>Meus Erros</strong>
+            <small>Revê o que erraste com explicação resumida</small>
           </Link>
         </div>
+      </section>
 
-        <p className="lema">{texto(config, 'slogan', 'Aprende a praticar e criar com TIC')}</p>
+      <blockquote className="dash-lema">
+        <span>{SITE.lema}</span>
+      </blockquote>
 
-        <Link href={`/aprender/${perfil.classe ?? 7}/`} className="item-licao">
-          <span className="item-licao__ordem">{perfil.classe ?? 7}ª</span>
-          <span className="item-licao__textos">
-            <strong>Continuar na {nomeClasse(perfil.classe)}</strong>
-            <small>Ir directamente para as tuas unidades</small>
-          </span>
-          <IconeSeta />
-        </Link>
-      </main>
+      <Link href={`/estudar/?classe=${perfil.classe ?? 7}`} className="card-continuar">
+        <span className="card-continuar__icone">
+          <FontAwesomeIcon icon={faSliders} />
+        </span>
+        <div className="card-continuar__textos">
+          <strong>Abrir filtros da {nomeClasse(perfil.classe)}</strong>
+          <small>Ir directamente às unidades temáticas e subtemas da tua classe</small>
+        </div>
+        <FontAwesomeIcon icon={faArrowRight} className="card-continuar__seta" />
+      </Link>
 
-      <BarraNavegacao />
-
-      <MenuLateral aberto={menu} aoFechar={() => setMenu(false)} aoAbrirInfo={(s) => setInfo(s)} />
-      <ModalContactos aberto={contactos} aoFechar={() => setContactos(false)} />
-      <ModalClasse aberto={classes} aoFechar={() => setClasses(false)} destaque={perfil.classe} />
-      <ModalInfo slug={info} aoFechar={() => setInfo(null)} />
-    </div>
+      <ModalClasse
+        aberto={modalClasses}
+        aoFechar={() => setModalClasses(false)}
+        destaque={perfil.classe}
+        destino={(c) => `/estudar/?classe=${c}`}
+      />
+    </AppShell>
   );
 }
 

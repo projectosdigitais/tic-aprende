@@ -1,0 +1,32 @@
+# =====================================================================
+# TIC-APRENDE — Worker 2: Conteúdos, Filtros, Exercícios e Sync (D1)
+# Comunica EXCLUSIVAMENTE com o banco de dados Cloudflare D1
+# =====================================================================
+name = "tic-aprende-conteudos"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = true
+
+[vars]
+ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
+FIREBASE_PROJECT_ID = "__FIREBASE_PROJECT_ID__"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tic-aprende-db"
+database_id = "__D1_DATABASE_ID__"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "RL_GERAL"
+namespace_id = "3001"
+simple = { limit = 180, period = 60 }
+
+[[ratelimits]]
+name = "RL_SENSIVEL"
+namespace_id = "3002"
+simple = { limit = 30, period = 60 }

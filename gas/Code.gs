@@ -1,16 +1,13 @@
 /**
  * =====================================================================
- * TIC-APRENDE — Google Apps Script (Planilha Google Sheets → Worker → D1)
+ * TIC-APRENDE — Google Apps Script (Planilha → Worker de Conteúdos → D1)
  * =====================================================================
- * Como usar:
- * 1. Abra a planilha no Google Sheets.
- * 2. Vá a Extensões → Apps Script, cole este ficheiro em Code.gs e guarde.
- * 3. Recarregue a planilha: aparecerá o menu "TIC-APRENDE" no topo.
- * 4. Clique em TIC-APRENDE → Configurar URL e Chave Secreta (uma única vez).
- * 5. Use "Validar aba actual" e depois envie por classe para o D1!
+ * Envia cada aba (7ª Classe .. 12ª Classe) directamente para a respectiva
+ * tabela classe_7 .. classe_12 no Cloudflare D1 através do Worker seguro
+ * `tic-aprende-conteudos`.
  */
 
-const WORKER_URL_PADRAO = 'https://tic-aprende-api.projectosdigitais.workers.dev';
+const WORKER_URL_PADRAO = 'https://tic-aprende-conteudos.projectosdigitais.workers.dev';
 
 const CABECALHOS_ESPERADOS = [
   'classe',
@@ -42,13 +39,13 @@ function onOpen() {
   const ui = SpreadsheetApp.getUi();
   const submenuClasses = ui
     .createMenu('Enviar por Classe')
-    .addItem('Enviar 7ª Classe para D1', 'enviarClasse7')
-    .addItem('Enviar 8ª Classe para D1', 'enviarClasse8')
-    .addItem('Enviar 9ª Classe para D1', 'enviarClasse9')
+    .addItem('Enviar 7ª Classe para D1 (classe_7)', 'enviarClasse7')
+    .addItem('Enviar 8ª Classe para D1 (classe_8)', 'enviarClasse8')
+    .addItem('Enviar 9ª Classe para D1 (classe_9)', 'enviarClasse9')
     .addSeparator()
-    .addItem('Enviar 10ª Classe para D1', 'enviarClasse10')
-    .addItem('Enviar 11ª Classe para D1', 'enviarClasse11')
-    .addItem('Enviar 12ª Classe para D1', 'enviarClasse12');
+    .addItem('Enviar 10ª Classe para D1 (classe_10)', 'enviarClasse10')
+    .addItem('Enviar 11ª Classe para D1 (classe_11)', 'enviarClasse11')
+    .addItem('Enviar 12ª Classe para D1 (classe_12)', 'enviarClasse12');
 
   ui.createMenu('TIC-APRENDE')
     .addItem('Validar aba actual', 'validarAbaActual')
@@ -61,7 +58,6 @@ function onOpen() {
     .addToUi();
 }
 
-/* ---------- Funções de envio por classe ---------- */
 function enviarClasse7() { enviarClasseParaD1(7); }
 function enviarClasse8() { enviarClasseParaD1(8); }
 function enviarClasse9() { enviarClasseParaD1(9); }
@@ -78,21 +74,20 @@ function enviarAbaActual() {
   }
   const classe = Number(match[1]);
   if (classe < 7 || classe > 12) {
-    SpreadsheetApp.getUi().alert('Classe inválida: ' + classe + '. Use abas de 7ª Classe a 12ª Classe.');
+    SpreadsheetApp.getUi().alert('Classe inválida: ' + classe + '.');
     return;
   }
   enviarClasseParaD1(classe, aba);
 }
 
-/* ---------- Configuração segura em Script Properties ---------- */
 function configurarCredenciais() {
   const ui = SpreadsheetApp.getUi();
   const props = PropertiesService.getScriptProperties();
-
   const urlActual = props.getProperty('WORKER_URL') || WORKER_URL_PADRAO;
+
   const rUrl = ui.prompt(
-    'URL do Cloudflare Worker',
-    'Confirme ou altere a URL do Worker (actual: ' + urlActual + '):',
+    'URL do Worker de Conteúdos',
+    'Confirme a URL (padrão: ' + WORKER_URL_PADRAO + '):',
     ui.ButtonSet.OK_CANCEL
   );
   if (rUrl.getSelectedButton() !== ui.Button.OK) return;
@@ -100,13 +95,13 @@ function configurarCredenciais() {
 
   const rChave = ui.prompt(
     'Chave Secreta de Sincronização (SYNC_SECRET)',
-    'Cole a chave secreta SYNC_SECRET configurada no Cloudflare Worker (guardada de forma privada nas Script Properties):',
+    'Cole a chave SYNC_SECRET (guardada de forma privada nas Script Properties):',
     ui.ButtonSet.OK_CANCEL
   );
   if (rChave.getSelectedButton() !== ui.Button.OK) return;
   const novaChave = rChave.getResponseText().trim();
   if (novaChave.length < 24) {
-    ui.alert('Chave demasiado curta. A chave SYNC_SECRET deve ter pelo menos 24 caracteres.');
+    ui.alert('Chave demasiado curta (mínimo 24 caracteres).');
     return;
   }
 
@@ -124,7 +119,6 @@ function obterConfig_() {
   return { url: url, chave: chave };
 }
 
-/* ---------- Testar ligação com o Worker ---------- */
 function testarLigacaoWorker() {
   const ui = SpreadsheetApp.getUi();
   try {
@@ -142,42 +136,34 @@ function testarLigacaoWorker() {
     }
     const resumo = (dados.classes || [])
       .map(function (c) {
-        return c.nome + ': ' + c.unidades + ' unid. | ' + c.licoes + ' lições | ' + c.exercicios + ' exerc. (' + c.perguntas + ' perg.)';
+        return c.nome + ' (' + c.tabela + '): ' + c.unidades + ' unid. | ' + c.temas + ' temas | ' + c.subtemas + ' subtemas';
       })
       .join('\n');
-    ui.alert('Ligação com o Worker e D1 OK!\n\nEstado actual no D1:\n' + resumo);
+    ui.alert('Ligação com o Worker de Conteúdos e D1 OK!\n\nEstado actual no D1:\n' + resumo);
   } catch (e) {
     ui.alert('Falha ao ligar ao Worker:\n' + e.message);
   }
 }
 
-/* ---------- Validação da aba ---------- */
 function validarAbaActual() {
   const ui = SpreadsheetApp.getUi();
   const aba = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
   const resultado = lerEValidarAba_(aba);
-
   if (resultado.erros.length > 0) {
     ui.alert(
       'Foram encontrados ' + resultado.erros.length + ' problema(s) em "' + aba.getName() + '":\n\n' +
-        resultado.erros.slice(0, 15).join('\n') +
-        (resultado.erros.length > 15 ? '\n... (+' + (resultado.erros.length - 15) + ' outros)' : '')
+        resultado.erros.slice(0, 15).join('\n')
     );
     return;
   }
-
-  const totalPerguntas = resultado.linhas.reduce(function (acc, l) {
-    return acc + l.perguntas.length;
-  }, 0);
   ui.alert(
     'Aba "' + aba.getName() + '" validada com sucesso!\n\n' +
       '• ' + resultado.linhas.length + ' subtemas prontos\n' +
-      '• ' + totalPerguntas + ' perguntas verificadas (opções, respostas e explicações alinhadas)\n\n' +
-      'Já pode enviar para o D1 pelo menu TIC-APRENDE.'
+      '• ' + resultado.totalPerguntas + ' perguntas verificadas\n\n' +
+      'Já pode enviar para a tabela no D1 pelo menu TIC-APRENDE.'
   );
 }
 
-/* ---------- Envio para o Cloudflare Worker → D1 ---------- */
 function enviarClasseParaD1(classe, abaOpcional) {
   const ui = SpreadsheetApp.getUi();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -191,41 +177,32 @@ function enviarClasseParaD1(classe, abaOpcional) {
 
   const resultado = lerEValidarAba_(aba, classe);
   if (resultado.erros.length > 0) {
-    ui.alert(
-      'Corrija os erros antes de enviar a ' + classe + 'ª Classe:\n\n' +
-        resultado.erros.slice(0, 12).join('\n')
-    );
+    ui.alert('Corrija os erros antes de enviar a ' + classe + 'ª Classe:\n\n' + resultado.erros.slice(0, 12).join('\n'));
     return;
   }
-
   if (resultado.linhas.length === 0) {
-    ui.alert('A aba "' + aba.getName() + '" ainda não tem linhas de conteúdo preenchidas.');
+    ui.alert('A aba "' + aba.getName() + '" não tem linhas preenchidas.');
     return;
   }
-
-  const totalPerguntas = resultado.linhas.reduce(function (acc, l) {
-    return acc + l.perguntas.length;
-  }, 0);
 
   const confirmacao = ui.alert(
-    'Confirmar envio para o D1 (' + classe + 'ª Classe)',
+    'Confirmar envio para classe_' + classe + ' no D1',
     'Vai publicar no TIC-APRENDE:\n\n' +
-      '• Classe: ' + classe + 'ª Classe\n' +
-      '• Subtemas / Lições: ' + resultado.linhas.length + '\n' +
-      '• Perguntas de exercício: ' + totalPerguntas + '\n\n' +
-      'Os conteúdos anteriores da ' + classe + 'ª Classe no D1 serão substituídos (as outras classes não serão afectadas).\nDeseja continuar?',
+      '• Tabela D1: classe_' + classe + '\n' +
+      '• Subtemas: ' + resultado.linhas.length + '\n' +
+      '• Perguntas: ' + resultado.totalPerguntas + '\n\n' +
+      'Apenas a tabela classe_' + classe + ' será actualizada. Continuar?',
     ui.ButtonSet.YES_NO
   );
   if (confirmacao !== ui.Button.YES) return;
 
   try {
     const cfg = obterConfig_();
-    const payload = { classe: classe, linhas: resultado.linhas };
     const resp = UrlFetchApp.fetch(cfg.url + '/v1/admin/sincronizar-classe', {
       method: 'post',
       contentType: 'application/json',
       headers: { 'X-Sync-Key': cfg.chave, Accept: 'application/json' },
-      payload: JSON.stringify(payload),
+      payload: JSON.stringify({ classe: classe, linhas: resultado.linhas }),
       muteHttpExceptions: true,
     });
     const code = resp.getResponseCode();
@@ -238,19 +215,17 @@ function enviarClasseParaD1(classe, abaOpcional) {
     }
 
     ui.alert(
-      classe + 'ª Classe publicada com sucesso no D1!\n\n' +
+      classe + 'ª Classe publicada com sucesso em ' + dados.tabela + '!\n\n' +
         '• Unidades temáticas: ' + dados.unidades + '\n' +
-        '• Lições (subtemas): ' + dados.licoes + '\n' +
-        '• Exercícios (por tema): ' + dados.exercicios + '\n' +
-        '• Perguntas gravadas: ' + dados.perguntas + '\n\n' +
-        'Os conteúdos já estão visíveis em https://ticaprende.web.app!'
+        '• Temas: ' + dados.temas + '\n' +
+        '• Subtemas: ' + dados.subtemas + '\n\n' +
+        'Os dados já estão ao vivo em https://ticaprende.web.app!'
     );
   } catch (e) {
     ui.alert('Erro ao comunicar com o Worker:\n' + e.message);
   }
 }
 
-/* ---------- Leitura, normalização e validação rigorosa ---------- */
 function normalizarChave_(texto) {
   return String(texto || '')
     .normalize('NFD')
@@ -260,116 +235,10 @@ function normalizarChave_(texto) {
     .replace(/^_+|_+$/g, '');
 }
 
-function lerEValidarAba_(aba, classeEsperada) {
-  const valores = aba.getDataRange().getValues();
-  const erros = [];
-  const linhas = [];
-
-  if (valores.length < 2) {
-    return { linhas: [], erros: ['A aba não tem dados abaixo do cabeçalho.'] };
-  }
-
-  // Mapear colunas pelo nome do cabeçalho
-  const cabecalho = valores[0].map(normalizarChave_);
-  const idx = {};
-  CABECALHOS_ESPERADOS.forEach(function (col) {
-    const pos = cabecalho.indexOf(col);
-    if (pos === -1) erros.push('Cabeçalho obrigatório em falta: "' + col + '"');
-    else idx[col] = pos;
-  });
-  if (erros.length > 0) return { linhas: [], erros: erros };
-
-  // Limpar cores de erro anteriores
-  if (valores.length > 1) {
-    aba.getRange(2, 1, valores.length - 1, CABECALHOS_ESPERADOS.length).setBackground(null);
-  }
-
-  for (var r = 1; r < valores.length; r++) {
-    const row = valores[r];
-    const numLinha = r + 1;
-    const vazia = row.every(function (v) {
-      return String(v || '').trim() === '';
-    });
-    if (vazia) continue;
-
-    const get = function (col) {
-      return String(row[idx[col]] || '').trim();
-    };
-
-    const errosLinha = [];
-    const classeValor = parseInt(get('classe').replace(/\D/g, ''), 10);
-    const disciplina = get('disciplina') || 'TIC';
-    const trimestre = get('trimestre');
-    const numUnidade = parseInt(get('numero_unidade_tematica').replace(/\D/g, ''), 10);
-    const tema = get('tema');
-    const subtema = get('subtema');
-    const conteudos = get('conteudos');
-    const resumo = get('resumo');
-    const objectivos = get('objectivos');
-    const perguntasTxt = get('perguntas');
-    const opcoesTxt = get('opcoes');
-    const respostasTxt = get('respostas');
-    const explicacaoTxt = get('explicacao');
-    const sugestoes = get('sugestoes');
-
-    if (!classeValor || classeValor < 7 || classeValor > 12) errosLinha.push('classe inválida');
-    if (classeEsperada && classeValor !== classeEsperada) errosLinha.push('classe (' + classeValor + ') difere da aba (' + classeEsperada + 'ª)');
-    if (!trimestre) errosLinha.push('trimestre vazio');
-    if (!numUnidade || numUnidade < 1) errosLinha.push('numero_unidade_tematica inválido');
-    if (!tema) errosLinha.push('tema vazio');
-    if (!subtema) errosLinha.push('subtema vazio');
-    if (conteudos.length < 20) errosLinha.push('conteudos demasiado curto');
-    if (resumo.length < 10) errosLinha.push('resumo vazio/curto');
-    if (!objectivos) {
-      errosLinha.push('objectivos vazio');
-    } else {
-      // Verificar que os objectivos começam por verbo no infinitivo (-ar, -er, -ir, -or)
-      const linhasObj = objectivos.split(/\r?\n/).map(function (s) { return s.replace(/^[-•*]\s*/, '').trim(); }).filter(Boolean);
-      linhasObj.forEach(function (obj) {
-        const primeiraPalavra = (obj.split(/\s+/)[0] || '').toLowerCase().replace(/[^a-zà-ú-]/g, '');
-        if (!/(ar|er|ir|or)(-se)?$/.test(primeiraPalavra)) {
-          errosLinha.push('objectivo não inicia por verbo no infinitivo: "' + primeiraPalavra + '"');
-        }
-      });
-    }
-
-    const parsedPerguntas = parsePerguntas_(perguntasTxt, opcoesTxt, respostasTxt, explicacaoTxt);
-    if (parsedPerguntas.erros.length > 0) {
-      errosLinha.push.apply(errosLinha, parsedPerguntas.erros);
-    }
-
-    if (errosLinha.length > 0) {
-      aba.getRange(numLinha, 1, 1, CABECALHOS_ESPERADOS.length).setBackground('#FADBD8');
-      erros.push('Linha ' + numLinha + ' (' + (subtema || tema || 'sem título') + '): ' + errosLinha.join('; '));
-    } else {
-      linhas.push({
-        disciplina: disciplina,
-        trimestre: trimestre,
-        numero_unidade_tematica: numUnidade,
-        tema: tema,
-        subtema: subtema,
-        conteudos: conteudos,
-        resumo: resumo,
-        objectivos: objectivos,
-        sugestoes: sugestoes,
-        perguntas: parsedPerguntas.itens,
-      });
-    }
-  }
-
-  return { linhas: linhas, erros: erros };
-}
-
-/**
- * Converte blocos numerados ("1. ...", "2. ...", "3. ...") das 4 colunas
- * em objectos estruturados de perguntas, opções, resposta certa e explicação.
- */
 function parseMapaNumerado_(texto) {
   const mapa = {};
-  const linhas = String(texto || '').split(/\r?\n/);
   var numeroActual = null;
-
-  linhas.forEach(function (bruta) {
+  String(texto || '').split(/\r?\n/).forEach(function (bruta) {
     const l = bruta.trim();
     if (!l) return;
     const m = /^(\d+)\s*[.)\-:]\s*(.+)$/.exec(l);
@@ -383,97 +252,127 @@ function parseMapaNumerado_(texto) {
   return mapa;
 }
 
-function parsePerguntas_(perguntasTxt, opcoesTxt, respostasTxt, explicacaoTxt) {
+function validarPerguntasCelulas_(perguntasTxt, opcoesTxt, respostasTxt, explicacaoTxt) {
   const erros = [];
-  const itens = [];
-  if (!perguntasTxt) return { itens: [], erros: ['perguntas vazio'] };
-
+  if (!perguntasTxt) return { count: 0, erros: ['perguntas vazio'] };
   const mapP = parseMapaNumerado_(perguntasTxt);
   const mapO = parseMapaNumerado_(opcoesTxt);
   const mapR = parseMapaNumerado_(respostasTxt);
   const mapE = parseMapaNumerado_(explicacaoTxt);
+  const nums = Object.keys(mapP).map(Number).sort(function (a, b) { return a - b; });
+  if (nums.length === 0) return { count: 0, erros: ['perguntas devem ser numeradas (1. ..., 2. ...)'] };
 
-  const numeros = Object.keys(mapP)
-    .map(Number)
-    .sort(function (a, b) { return a - b; });
-
-  if (numeros.length === 0) {
-    return { itens: [], erros: ['perguntas devem ser numeradas (1. ..., 2. ..., 3. ...)'] };
-  }
-
-  numeros.forEach(function (n) {
-    const enunciado = mapP[n];
-    const opcBruto = mapO[n];
-    const respBruta = mapR[n];
-    const explicacao = mapE[n] || '';
-
-    if (!opcBruto) { erros.push('P' + n + ': sem opções correspondentes'); return; }
-    if (!respBruta) { erros.push('P' + n + ': sem resposta correspondente'); return; }
-    if (!explicacao) { erros.push('P' + n + ': sem explicação correspondente'); return; }
-
-    const partes = opcBruto.split(/\s*\|\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+  nums.forEach(function (n) {
+    if (!mapO[n]) { erros.push('P' + n + ': sem opções'); return; }
+    if (!mapR[n]) { erros.push('P' + n + ': sem resposta'); return; }
+    if (!mapE[n]) { erros.push('P' + n + ': sem explicação'); return; }
+    const partes = mapO[n].split(/\s*\|\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
     const ehVF = partes.length === 2 && /verdadeiro/i.test(partes[0]) && /falso/i.test(partes[1]);
-
     if (ehVF) {
-      const respNorm = respBruta.trim().toLowerCase();
-      const certaV = respNorm.indexOf('v') === 0;
-      const certaF = respNorm.indexOf('f') === 0;
-      if (!certaV && !certaF) {
-        erros.push('P' + n + ' (V/F): resposta deve ser "Verdadeiro" ou "Falso" (recebido: "' + respBruta + '")');
-        return;
-      }
-      itens.push({
-        enunciado: enunciado,
-        tipo: 'vf',
-        explicacao: explicacao,
-        opcoes: [
-          { texto: 'Verdadeiro', correta: certaV },
-          { texto: 'Falso', correta: certaF },
-        ],
-      });
-      return;
+      if (!/^(v|f)/i.test(mapR[n].trim())) erros.push('P' + n + ' (V/F): resposta inválida');
+    } else {
+      if (partes.length !== 4) erros.push('P' + n + ': múltipla escolha deve ter 4 opções separadas por " | "');
+      if (!/[A-Da-d]/.test(mapR[n])) erros.push('P' + n + ': resposta deve ser A, B, C ou D');
     }
-
-    if (partes.length !== 4) {
-      erros.push('P' + n + ': múltipla escolha deve ter 4 opções separadas por " | " (encontradas ' + partes.length + ')');
-      return;
-    }
-
-    const letraResp = (respBruta.match(/[A-Da-d]/) || [''])[0].toUpperCase();
-    const indiceCerto = 'ABCD'.indexOf(letraResp);
-    if (indiceCerto === -1) {
-      erros.push('P' + n + ': resposta deve indicar A, B, C ou D (recebido: "' + respBruta + '")');
-      return;
-    }
-
-    const opcoes = partes.map(function (p, i) {
-      const textoLimpo = p.replace(/^[A-Da-d]\s*[).:-]\s*/, '').trim();
-      return { texto: textoLimpo, correta: i === indiceCerto };
-    });
-
-    itens.push({
-      enunciado: enunciado,
-      tipo: 'multipla',
-      explicacao: explicacao,
-      opcoes: opcoes,
-    });
   });
-
-  return { itens: itens, erros: erros };
+  return { count: nums.length, erros: erros };
 }
 
-/* ---------- Utilitário para criar/formatar as 6 abas (7ª a 12ª) ---------- */
+function lerEValidarAba_(aba, classeEsperada) {
+  const valores = aba.getDataRange().getValues();
+  const erros = [];
+  const linhas = [];
+  var totalPerguntas = 0;
+
+  if (valores.length < 2) return { linhas: [], totalPerguntas: 0, erros: ['A aba não tem dados abaixo do cabeçalho.'] };
+
+  const cabecalho = valores[0].map(normalizarChave_);
+  const idx = {};
+  CABECALHOS_ESPERADOS.forEach(function (col) {
+    const pos = cabecalho.indexOf(col);
+    if (pos === -1) erros.push('Cabeçalho obrigatório em falta: "' + col + '"');
+    else idx[col] = pos;
+  });
+  if (erros.length > 0) return { linhas: [], totalPerguntas: 0, erros: erros };
+
+  aba.getRange(2, 1, valores.length - 1, CABECALHOS_ESPERADOS.length).setBackground(null);
+
+  for (var r = 1; r < valores.length; r++) {
+    const row = valores[r];
+    const numLinha = r + 1;
+    if (row.every(function (v) { return String(v || '').trim() === ''; })) continue;
+
+    const get = function (col) { return String(row[idx[col]] || '').trim(); };
+    const errosLinha = [];
+
+    const classeValor = parseInt(get('classe').replace(/\D/g, ''), 10);
+    const disciplina = get('disciplina') || 'TIC';
+    const trimestre = get('trimestre');
+    const numUnidade = parseInt(get('numero_unidade_tematica').replace(/\D/g, ''), 10);
+    const tema = get('tema');
+    const subtema = get('subtema');
+    const conteudos = get('conteudos');
+    const resumo = get('resumo');
+    const objectivos = get('objectivos');
+    const perguntas = get('perguntas');
+    const opcoes = get('opcoes');
+    const respostas = get('respostas');
+    const explicacao = get('explicacao');
+    const sugestoes = get('sugestoes');
+
+    if (!classeValor || classeValor < 7 || classeValor > 12) errosLinha.push('classe inválida');
+    if (classeEsperada && classeValor !== classeEsperada) errosLinha.push('classe difere da aba');
+    if (!trimestre) errosLinha.push('trimestre vazio');
+    if (!numUnidade || numUnidade < 1) errosLinha.push('numero_unidade_tematica inválido');
+    if (!tema) errosLinha.push('tema vazio');
+    if (!subtema) errosLinha.push('subtema vazio');
+    if (conteudos.length < 20) errosLinha.push('conteudos muito curto');
+    if (resumo.length < 10) errosLinha.push('resumo vazio');
+    if (!objectivos) {
+      errosLinha.push('objectivos vazio');
+    } else {
+      objectivos.split(/\r?\n/).map(function (s) { return s.replace(/^[-•*]\s*/, '').trim(); }).filter(Boolean).forEach(function (obj) {
+        const p1 = (obj.split(/\s+/)[0] || '').toLowerCase().replace(/[^a-zà-ú-]/g, '');
+        if (!/(ar|er|ir|or)(-se)?$/.test(p1)) errosLinha.push('objectivo não inicia por infinitivo: "' + p1 + '"');
+      });
+    }
+
+    const vPerg = validarPerguntasCelulas_(perguntas, opcoes, respostas, explicacao);
+    if (vPerg.erros.length > 0) errosLinha.push.apply(errosLinha, vPerg.erros);
+
+    if (errosLinha.length > 0) {
+      aba.getRange(numLinha, 1, 1, CABECALHOS_ESPERADOS.length).setBackground('#FADBD8');
+      erros.push('Linha ' + numLinha + ' (' + (subtema || tema || 'sem título') + '): ' + errosLinha.join('; '));
+    } else {
+      totalPerguntas += vPerg.count;
+      linhas.push({
+        disciplina: disciplina,
+        trimestre: trimestre,
+        numero_unidade_tematica: numUnidade,
+        tema: tema,
+        subtema: subtema,
+        conteudos: conteudos,
+        resumo: resumo,
+        objectivos: objectivos,
+        perguntas: perguntas,
+        opcoes: opcoes,
+        respostas: respostas,
+        explicacao: explicacao,
+        sugestoes: sugestoes,
+      });
+    }
+  }
+  return { linhas: linhas, totalPerguntas: totalPerguntas, erros: erros };
+}
+
 function criarEstruturaSeisAbas() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   [7, 8, 9, 10, 11, 12].forEach(function (c) {
     const nome = NOMES_ABAS[c];
     var aba = ss.getSheetByName(nome);
     if (!aba) aba = ss.insertSheet(nome);
-    if (aba.getLastRow() === 0) {
-      aba.appendRow(CABECALHOS_ESPERADOS);
-    }
-    const header = aba.getRange(1, 1, 1, CABECALHOS_ESPERADOS.length);
-    header.setFontWeight('bold').setBackground('#1F4D3A').setFontColor('#F4EFE3');
+    if (aba.getLastRow() === 0) aba.appendRow(CABECALHOS_ESPERADOS);
+    aba.getRange(1, 1, 1, CABECALHOS_ESPERADOS.length).setFontWeight('bold').setBackground('#0D5C4B').setFontColor('#FFFFFF');
     aba.setFrozenRows(1);
   });
   SpreadsheetApp.getUi().alert('Estrutura das 6 abas (7ª a 12ª Classe) pronta!');

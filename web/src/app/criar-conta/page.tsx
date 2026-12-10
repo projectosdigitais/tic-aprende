@@ -4,13 +4,40 @@ import { Suspense, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import {
+  faUser,
+  faPhone,
+  faSchool,
+  faGraduationCap,
+  faChalkboardUser,
+  faEnvelope,
+  faLock,
+  faEye,
+  faEyeSlash,
+  faCheckCircle,
+  faCircleExclamation,
+  faArrowRight,
+  faArrowLeft,
+  faSpinner,
+} from '@fortawesome/free-solid-svg-icons';
+import { faGoogle } from '@fortawesome/free-brands-svg-icons';
 import Logo from '@/components/Logo';
 import ModalInfo from '@/components/ModalInfo';
-import { IconeGoogle } from '@/components/Icones';
-import { Carregador } from '@/components/Estados';
+import { SkeletonLista } from '@/components/Estados';
 import { useAuth } from '@/context/AuthContext';
-import { api, ErroApi } from '@/lib/api';
+import { apiAuth, ErroApi } from '@/lib/api';
 import { mensagemErroAuth, obterAuth, provedorGoogle } from '@/lib/firebase';
+import {
+  sanitizarInputVivo,
+  sanitizarTexto,
+  limparCelular,
+  validarNome,
+  validarCelular,
+  validarEscola,
+  validarEmail,
+  avaliarForcaSenha,
+} from '@/lib/sanitizacao';
 import { CLASSES } from '@/lib/util';
 import type { Nivel, Perfil } from '@/lib/tipos';
 
@@ -18,79 +45,93 @@ type Dados = { nome: string; celular: string; nivel: Nivel | ''; classe: string;
 type Erros = Partial<Record<keyof Dados | 'email' | 'senha' | 'confirmar' | 'termos', string>>;
 type Metodo = 'google' | 'email';
 
-const NOME_VALIDO = /^[\p{L}\p{M}' .-]+$/u;
-
-function validarDados(d: Dados): Erros {
-  const e: Erros = {};
-  const nome = d.nome.trim().replace(/\s+/g, ' ');
-  if (nome.length < 3) e.nome = 'Escreva o seu nome completo.';
-  else if (nome.length > 80 || !NOME_VALIDO.test(nome)) e.nome = 'Use apenas letras e espaços.';
-  if (!/^\+?[0-9]{9,15}$/.test(d.celular.replace(/[\s().-]/g, ''))) e.celular = 'Número inválido. Ex.: +258 84 123 4567';
-  if (!d.nivel) e.nivel = 'Escolha Estudante ou Professor.';
-  if (!d.classe) e.classe = d.nivel === 'professor' ? 'Escolha a classe que lecciona.' : 'Escolha a sua classe.';
-  const escola = d.escola.trim();
-  if (escola.length < 2 || escola.length > 120) e.escola = 'Indique o nome da escola.';
-  return e;
-}
-
 function FormularioCriarConta() {
   const router = useRouter();
   const { carregando, utilizador, perfil, definirPerfil, recarregarPerfil } = useAuth();
 
-  const [pronto, setPronto] = useState(false);
   const [etapa, setEtapa] = useState<1 | 2>(1);
   const [dados, setDados] = useState<Dados>({ nome: '', celular: '', nivel: '', classe: '', escola: '' });
+  const [tocados, setTocados] = useState<Record<string, boolean>>({});
   const [metodo, setMetodo] = useState<Metodo>('google');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmar, setConfirmar] = useState('');
+  const [verSenha, setVerSenha] = useState(false);
   const [aceito, setAceito] = useState(false);
   const [verTermos, setVerTermos] = useState(false);
   const [erros, setErros] = useState<Erros>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  // Já autenticado sem perfil (ex.: entrou com Google) → só falta completar os dados
   const completarPerfil = Boolean(utilizador && !perfil);
+  const forca = avaliarForcaSenha(senha);
 
   useEffect(() => {
-    if (!carregando) setPronto(true);
-  }, [carregando]);
-
-  useEffect(() => {
-    if (pronto && utilizador && perfil) router.replace('/dashboard/');
-  }, [pronto, utilizador, perfil, router]);
+    if (!carregando && utilizador && perfil) router.replace('/dashboard/');
+  }, [carregando, utilizador, perfil, router]);
 
   useEffect(() => {
     if (utilizador?.displayName) {
-      setDados((d) => (d.nome ? d : { ...d, nome: utilizador.displayName ?? '' }));
+      setDados((d) => (d.nome ? d : { ...d, nome: sanitizarTexto(utilizador.displayName ?? '', 80) }));
     }
   }, [utilizador]);
 
-  const alterar = <K extends keyof Dados>(k: K, v: Dados[K]) => {
-    setDados((d) => ({ ...d, [k]: v }));
-    setErros((e) => ({ ...e, [k]: undefined }));
-  };
+  function validarCampo(campo: keyof Dados, valor: string): string | undefined {
+    if (campo === 'nome') return validarNome(valor) ?? undefined;
+    if (campo === 'celular') return validarCelular(valor) ?? undefined;
+    if (campo === 'nivel') return valor ? undefined : 'Escolha Estudante ou Professor.';
+    if (campo === 'classe') return valor ? undefined : dados.nivel === 'professor' ? 'Seleccione a classe que lecciona.' : 'Seleccione a sua classe.';
+    if (campo === 'escola') return validarEscola(valor) ?? undefined;
+    return undefined;
+  }
+
+  function alterar<K extends keyof Dados>(k: K, valorBruto: Dados[K]) {
+    const valor =
+      k === 'celular'
+        ? (limparCelular(String(valorBruto)) as Dados[K])
+        : k === 'nome' || k === 'escola'
+          ? (sanitizarInputVivo(String(valorBruto), k === 'nome' ? 80 : 120) as Dados[K])
+          : valorBruto;
+    setDados((d) => ({ ...d, [k]: valor }));
+    if (tocados[k] || erros[k]) {
+      setErros((e) => ({ ...e, [k]: validarCampo(k, String(valor)) }));
+    }
+  }
+
+  function aoSairCampo(k: keyof Dados) {
+    setTocados((t) => ({ ...t, [k]: true }));
+    setErros((e) => ({ ...e, [k]: validarCampo(k, String(dados[k])) }));
+  }
 
   function avancar(ev: FormEvent) {
     ev.preventDefault();
-    const e = validarDados(dados);
-    setErros(e);
-    if (Object.keys(e).length) return;
+    setErroGeral(null);
+    const novosErros: Erros = {
+      nome: validarCampo('nome', dados.nome),
+      celular: validarCampo('celular', dados.celular),
+      nivel: validarCampo('nivel', dados.nivel),
+      classe: validarCampo('classe', dados.classe),
+      escola: validarCampo('escola', dados.escola),
+    };
+    const limpos = Object.fromEntries(Object.entries(novosErros).filter(([, v]) => Boolean(v))) as Erros;
+    setTocados({ nome: true, celular: true, nivel: true, classe: true, escola: true });
+    setErros(limpos);
+    if (Object.keys(limpos).length > 0) return;
+
     if (completarPerfil) void concluir();
     else setEtapa(2);
   }
 
   async function guardarPerfil() {
     const corpo = {
-      nome: dados.nome.trim().replace(/\s+/g, ' '),
-      celular: dados.celular.replace(/[\s().-]/g, ''),
+      nome: sanitizarTexto(dados.nome, 80),
+      celular: limparCelular(dados.celular),
       nivel: dados.nivel,
       classe: Number(dados.classe),
-      escola: dados.escola.trim(),
+      escola: sanitizarTexto(dados.escola, 120),
     };
     try {
-      const { perfil: p } = await api<{ perfil: Perfil }>('/perfil', { metodo: 'POST', corpo });
+      const { perfil: p } = await apiAuth<{ perfil: Perfil }>('/perfil', { metodo: 'POST', corpo });
       definirPerfil(p);
     } catch (e) {
       if (e instanceof ErroApi && e.estado === 409) {
@@ -112,15 +153,15 @@ function FormularioCriarConta() {
 
     if (!completarPerfil) {
       const e: Erros = {};
-      if (!aceito) e.termos = 'É necessário aceitar os termos de uso.';
+      if (!aceito) e.termos = 'É necessário aceitar os Termos de Uso e Privacidade.';
       if (metodo === 'email') {
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) e.email = 'Email inválido.';
-        if (senha.length < 8 || !/[A-Za-z]/.test(senha) || !/\d/.test(senha))
-          e.senha = 'Mínimo 8 caracteres, com letras e números.';
+        const errEmail = validarEmail(email);
+        if (errEmail) e.email = errEmail;
+        if (!forca.valido) e.senha = 'A senha deve ter pelo menos 8 caracteres, com letras e números.';
         if (confirmar !== senha) e.confirmar = 'As senhas não coincidem.';
       }
       setErros(e);
-      if (Object.keys(e).length) return;
+      if (Object.keys(e).length > 0) return;
     }
 
     setOcupado(true);
@@ -128,7 +169,7 @@ function FormularioCriarConta() {
       if (!completarPerfil) {
         const auth = obterAuth();
         if (metodo === 'google') await signInWithPopup(auth, provedorGoogle());
-        else await createUserWithEmailAndPassword(auth, email.trim(), senha);
+        else await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), senha);
       }
       await guardarPerfil();
     } catch (e) {
@@ -143,86 +184,116 @@ function FormularioCriarConta() {
     }
   }
 
-  if (!pronto) {
-    return (
-      <div className="ecra-centro">
-        <Carregador />
-      </div>
-    );
-  }
-
   const ehProfessor = dados.nivel === 'professor';
+  const valido = (k: keyof Dados) => tocados[k] && !erros[k] && Boolean(String(dados[k]).trim());
 
   return (
-    <div className="auth">
-      <div className="auth__topo">
+    <div className="auth-layout">
+      <header className="auth-topo">
         <Logo />
         {!completarPerfil && (
-          <Link href="/entrar/" className="ligacao">
+          <Link href="/entrar/" className="btn btn--fantasma btn--sm">
             Já tenho conta
           </Link>
         )}
-      </div>
+      </header>
 
-      <main className="cartao">
-        <div className="etapas" aria-hidden>
-          <span className="feita" />
-          <span className={etapa === 2 || completarPerfil ? 'feita' : ''} />
+      <main className="auth-card">
+        <div className="passos-indicador" aria-hidden>
+          <div className="passo-dot activo"><span>1</span> Os teus dados</div>
+          <div className={`passo-linha${etapa === 2 || completarPerfil ? ' activa' : ''}`} />
+          <div className={`passo-dot${etapa === 2 || completarPerfil ? ' activo' : ''}`}><span>2</span> Autenticação</div>
         </div>
 
         {etapa === 1 || completarPerfil ? (
           <>
-            <h1 className="cartao__titulo">{completarPerfil ? 'Complete o seu perfil' : 'Criar conta'}</h1>
-            <p className="cartao__sub">
-              {completarPerfil ? 'Só faltam alguns dados para começar.' : 'Passo 1 de 2 · Os seus dados'}
+            <h1 className="auth-card__titulo">{completarPerfil ? 'Complete o seu perfil' : 'Criar conta'}</h1>
+            <p className="auth-card__sub">
+              {completarPerfil
+                ? 'Preencha os seus dados académicos para entrar no painel.'
+                : 'Preencha os seus dados para personalizar o manual digital.'}
             </p>
 
-            <form className="formulario" onSubmit={avancar} noValidate>
-              <div className={`campo${erros.nome ? ' campo--erro' : ''}`}>
+            <form className="form" onSubmit={avancar} noValidate>
+              <div className={`campo${erros.nome ? ' campo--erro' : valido('nome') ? ' campo--ok' : ''}`}>
                 <label htmlFor="nome">Nome completo</label>
-                <input id="nome" autoComplete="name" maxLength={80} value={dados.nome} onChange={(e) => alterar('nome', e.target.value)} />
-                {erros.nome && <span className="campo__erro">{erros.nome}</span>}
+                <div className="input-wrap">
+                  <FontAwesomeIcon icon={faUser} className="input-icone" />
+                  <input
+                    id="nome"
+                    autoComplete="name"
+                    placeholder="Ex.: Ana Maria Tembe"
+                    maxLength={80}
+                    value={dados.nome}
+                    onChange={(e) => alterar('nome', e.target.value)}
+                    onBlur={() => aoSairCampo('nome')}
+                  />
+                  {valido('nome') && <FontAwesomeIcon icon={faCheckCircle} className="input-status input-status--ok" />}
+                </div>
+                {erros.nome && (
+                  <span className="campo__erro">
+                    <FontAwesomeIcon icon={faCircleExclamation} /> {erros.nome}
+                  </span>
+                )}
               </div>
 
-              <div className={`campo${erros.celular ? ' campo--erro' : ''}`}>
+              <div className={`campo${erros.celular ? ' campo--erro' : valido('celular') ? ' campo--ok' : ''}`}>
                 <label htmlFor="celular">Número de celular</label>
-                <input
-                  id="celular"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="+258 84 123 4567"
-                  maxLength={20}
-                  value={dados.celular}
-                  onChange={(e) => alterar('celular', e.target.value)}
-                />
-                {erros.celular && <span className="campo__erro">{erros.celular}</span>}
+                <div className="input-wrap">
+                  <FontAwesomeIcon icon={faPhone} className="input-icone" />
+                  <input
+                    id="celular"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+258841234567"
+                    maxLength={16}
+                    value={dados.celular}
+                    onChange={(e) => alterar('celular', e.target.value)}
+                    onBlur={() => aoSairCampo('celular')}
+                  />
+                  {valido('celular') && <FontAwesomeIcon icon={faCheckCircle} className="input-status input-status--ok" />}
+                </div>
+                {erros.celular && (
+                  <span className="campo__erro">
+                    <FontAwesomeIcon icon={faCircleExclamation} /> {erros.celular}
+                  </span>
+                )}
               </div>
 
-              <fieldset className={`campo${erros.nivel ? ' campo--erro' : ''}`} style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend className="rotulo" style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: '0.35rem' }}>
-                  Nível
-                </legend>
-                <div className="segmentado">
-                  <label>
+              <fieldset className={`campo${erros.nivel ? ' campo--erro' : ''}`}>
+                <legend className="campo__legenda">Nível</legend>
+                <div className="escolha-dupla">
+                  <label className={`card-opcao${dados.nivel === 'estudante' ? ' activo' : ''}`}>
                     <input type="radio" name="nivel" value="estudante" checked={dados.nivel === 'estudante'} onChange={() => alterar('nivel', 'estudante')} />
-                    Estudante
-                    <small>Quero aprender</small>
+                    <FontAwesomeIcon icon={faGraduationCap} className="card-opcao__icone" />
+                    <strong>Estudante</strong>
+                    <small>Quero estudar e praticar</small>
                   </label>
-                  <label>
+                  <label className={`card-opcao${dados.nivel === 'professor' ? ' activo' : ''}`}>
                     <input type="radio" name="nivel" value="professor" checked={dados.nivel === 'professor'} onChange={() => alterar('nivel', 'professor')} />
-                    Professor
-                    <small>Quero ensinar</small>
+                    <FontAwesomeIcon icon={faChalkboardUser} className="card-opcao__icone" />
+                    <strong>Professor</strong>
+                    <small>Quero planear e ensinar</small>
                   </label>
                 </div>
-                {erros.nivel && <span className="campo__erro">{erros.nivel}</span>}
+                {erros.nivel && (
+                  <span className="campo__erro">
+                    <FontAwesomeIcon icon={faCircleExclamation} /> {erros.nivel}
+                  </span>
+                )}
               </fieldset>
 
               {dados.nivel && (
-                <>
-                  <div className={`campo${erros.classe ? ' campo--erro' : ''}`}>
+                <div className="form-dupla">
+                  <div className={`campo${erros.classe ? ' campo--erro' : valido('classe') ? ' campo--ok' : ''}`}>
                     <label htmlFor="classe">{ehProfessor ? 'Classe que lecciona' : 'Classe'}</label>
-                    <select id="classe" value={dados.classe} onChange={(e) => alterar('classe', e.target.value)}>
+                    <select
+                      id="classe"
+                      value={dados.classe}
+                      onChange={(e) => alterar('classe', e.target.value)}
+                      onBlur={() => aoSairCampo('classe')}
+                    >
                       <option value="">Seleccione…</option>
                       {CLASSES.map((c) => (
                         <option key={c} value={c}>
@@ -233,44 +304,62 @@ function FormularioCriarConta() {
                     {erros.classe && <span className="campo__erro">{erros.classe}</span>}
                   </div>
 
-                  <div className={`campo${erros.escola ? ' campo--erro' : ''}`}>
+                  <div className={`campo${erros.escola ? ' campo--erro' : valido('escola') ? ' campo--ok' : ''}`}>
                     <label htmlFor="escola">{ehProfessor ? 'Escola onde lecciona' : 'Escola'}</label>
-                    <input
-                      id="escola"
-                      autoComplete="organization"
-                      maxLength={120}
-                      placeholder="Ex.: Escola Secundária Josina Machel"
-                      value={dados.escola}
-                      onChange={(e) => alterar('escola', e.target.value)}
-                    />
+                    <div className="input-wrap">
+                      <FontAwesomeIcon icon={faSchool} className="input-icone" />
+                      <input
+                        id="escola"
+                        autoComplete="organization"
+                        placeholder="Nome da escola"
+                        maxLength={120}
+                        value={dados.escola}
+                        onChange={(e) => alterar('escola', e.target.value)}
+                        onBlur={() => aoSairCampo('escola')}
+                      />
+                    </div>
                     {erros.escola && <span className="campo__erro">{erros.escola}</span>}
                   </div>
-                </>
+                </div>
               )}
 
-              {erroGeral && <p className="alerta" role="alert">{erroGeral}</p>}
+              {erroGeral && <p className="alerta-inline" role="alert">{erroGeral}</p>}
 
-              <button type="submit" className="botao botao--bloco" disabled={ocupado}>
-                {completarPerfil ? (ocupado ? 'A guardar…' : 'Concluir e entrar') : 'Continuar'}
+              <button type="submit" className="btn btn--primario btn--bloco btn--lg" disabled={ocupado}>
+                {completarPerfil ? (
+                  ocupado ? (
+                    <>
+                      <FontAwesomeIcon icon={faSpinner} spin /> A guardar…
+                    </>
+                  ) : (
+                    'Concluir e entrar'
+                  )
+                ) : (
+                  <>
+                    Continuar para autenticação <FontAwesomeIcon icon={faArrowRight} />
+                  </>
+                )}
               </button>
             </form>
           </>
         ) : (
           <>
-            <h1 className="cartao__titulo">Como quer entrar?</h1>
-            <p className="cartao__sub">Passo 2 de 2 · Tipo de autenticação</p>
+            <h1 className="auth-card__titulo">Tipo de autenticação</h1>
+            <p className="auth-card__sub">Escolha como pretende aceder à sua conta TIC-APRENDE.</p>
 
-            <form className="formulario" onSubmit={concluir} noValidate>
-              <div className="segmentado" role="radiogroup" aria-label="Tipo de autenticação">
-                <label>
+            <form className="form" onSubmit={concluir} noValidate>
+              <div className="escolha-dupla" role="radiogroup" aria-label="Tipo de autenticação">
+                <label className={`card-opcao${metodo === 'google' ? ' activo' : ''}`}>
                   <input type="radio" name="metodo" checked={metodo === 'google'} onChange={() => setMetodo('google')} />
-                  Conta Google
-                  <small>Mais rápido</small>
+                  <FontAwesomeIcon icon={faGoogle} className="card-opcao__icone" />
+                  <strong>Conta Google</strong>
+                  <small>Rápido e sem nova senha</small>
                 </label>
-                <label>
+                <label className={`card-opcao${metodo === 'email' ? ' activo' : ''}`}>
                   <input type="radio" name="metodo" checked={metodo === 'email'} onChange={() => setMetodo('email')} />
-                  Email e senha
-                  <small>Sem conta Google</small>
+                  <FontAwesomeIcon icon={faEnvelope} className="card-opcao__icone" />
+                  <strong>Email e Senha</strong>
+                  <small>Com qualquer endereço</small>
                 </label>
               </div>
 
@@ -278,49 +367,120 @@ function FormularioCriarConta() {
                 <>
                   <div className={`campo${erros.email ? ' campo--erro' : ''}`}>
                     <label htmlFor="email">Email</label>
-                    <input id="email" type="email" inputMode="email" autoComplete="email" maxLength={190} value={email} onChange={(e) => setEmail(e.target.value)} />
+                    <div className="input-wrap">
+                      <FontAwesomeIcon icon={faEnvelope} className="input-icone" />
+                      <input
+                        id="email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        placeholder="seu.email@exemplo.com"
+                        maxLength={190}
+                        value={email}
+                        onChange={(e) => {
+                          setEmail(e.target.value.replace(/\s/g, ''));
+                          if (erros.email) setErros((er) => ({ ...er, email: undefined }));
+                        }}
+                      />
+                    </div>
                     {erros.email && <span className="campo__erro">{erros.email}</span>}
                   </div>
+
                   <div className={`campo${erros.senha ? ' campo--erro' : ''}`}>
                     <label htmlFor="senha">Senha</label>
-                    <input id="senha" type="password" autoComplete="new-password" maxLength={128} value={senha} onChange={(e) => setSenha(e.target.value)} />
-                    <span className="campo__ajuda">Mínimo 8 caracteres, com letras e números.</span>
+                    <div className="input-wrap">
+                      <FontAwesomeIcon icon={faLock} className="input-icone" />
+                      <input
+                        id="senha"
+                        type={verSenha ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        maxLength={128}
+                        value={senha}
+                        onChange={(e) => {
+                          setSenha(e.target.value);
+                          if (erros.senha) setErros((er) => ({ ...er, senha: undefined }));
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="input-olho"
+                        onClick={() => setVerSenha((v) => !v)}
+                        aria-label={verSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                      >
+                        <FontAwesomeIcon icon={verSenha ? faEyeSlash : faEye} />
+                      </button>
+                    </div>
+                    {senha.length > 0 && (
+                      <div className="forca-senha">
+                        <div className="forca-senha__barras">
+                          <span className={forca.pontuacao >= 1 ? `n${forca.pontuacao}` : ''} />
+                          <span className={forca.pontuacao >= 2 ? `n${forca.pontuacao}` : ''} />
+                          <span className={forca.pontuacao >= 3 ? `n${forca.pontuacao}` : ''} />
+                        </div>
+                        <small>{forca.rotulo} · Mín. 8 caracteres, letras e números</small>
+                      </div>
+                    )}
                     {erros.senha && <span className="campo__erro">{erros.senha}</span>}
                   </div>
+
                   <div className={`campo${erros.confirmar ? ' campo--erro' : ''}`}>
                     <label htmlFor="confirmar">Confirmar senha</label>
-                    <input id="confirmar" type="password" autoComplete="new-password" maxLength={128} value={confirmar} onChange={(e) => setConfirmar(e.target.value)} />
+                    <div className="input-wrap">
+                      <FontAwesomeIcon icon={faLock} className="input-icone" />
+                      <input
+                        id="confirmar"
+                        type={verSenha ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        maxLength={128}
+                        value={confirmar}
+                        onChange={(e) => {
+                          setConfirmar(e.target.value);
+                          if (erros.confirmar) setErros((er) => ({ ...er, confirmar: undefined }));
+                        }}
+                      />
+                    </div>
                     {erros.confirmar && <span className="campo__erro">{erros.confirmar}</span>}
                   </div>
                 </>
               )}
 
-              <label className="caixa-verificacao">
+              <label className="checkbox-termo">
                 <input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} />
                 <span>
                   Li e aceito os{' '}
-                  <button type="button" className="ligacao" onClick={() => setVerTermos(true)}>
-                    Termos de uso
+                  <button type="button" className="link-inline" onClick={() => setVerTermos(true)}>
+                    Termos de Uso e Privacidade
                   </button>
                   .
                 </span>
               </label>
               {erros.termos && <span className="campo__erro">{erros.termos}</span>}
 
-              {erroGeral && <p className="alerta" role="alert">{erroGeral}</p>}
+              {erroGeral && <p className="alerta-inline" role="alert">{erroGeral}</p>}
 
-              <div className="linha-botoes">
-                <button type="button" className="botao botao--contorno" onClick={() => setEtapa(1)} disabled={ocupado}>
-                  Voltar
+              <div className="linha-accoes">
+                <button type="button" className="btn btn--contorno" onClick={() => setEtapa(1)} disabled={ocupado}>
+                  <FontAwesomeIcon icon={faArrowLeft} /> Voltar
                 </button>
-                <button type="submit" className={`botao${metodo === 'google' ? ' botao-google' : ''}`} disabled={ocupado}>
-                  {ocupado ? 'A criar…' : metodo === 'google' ? (<><IconeGoogle /> Criar com Google</>) : 'Criar conta'}
+                <button type="submit" className={`btn ${metodo === 'google' ? 'btn--google' : 'btn--primario'}`} disabled={ocupado}>
+                  {ocupado ? (
+                    <>
+                      <FontAwesomeIcon icon={faSpinner} spin /> A criar…
+                    </>
+                  ) : metodo === 'google' ? (
+                    <>
+                      <FontAwesomeIcon icon={faGoogle} /> Criar com Google
+                    </>
+                  ) : (
+                    'Criar conta'
+                  )}
                 </button>
               </div>
             </form>
           </>
         )}
       </main>
+
       <ModalInfo slug={verTermos ? 'termos' : null} aoFechar={() => setVerTermos(false)} />
     </div>
   );
@@ -328,13 +488,7 @@ function FormularioCriarConta() {
 
 export default function PaginaCriarConta() {
   return (
-    <Suspense
-      fallback={
-        <div className="ecra-centro">
-          <Carregador />
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="auth-layout"><SkeletonLista quantidade={2} /></div>}>
       <FormularioCriarConta />
     </Suspense>
   );

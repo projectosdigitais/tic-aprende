@@ -1,27 +1,30 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces, Source_Sans_3 } from 'next/font/google';
+import { Plus_Jakarta_Sans, Inter, JetBrains_Mono } from 'next/font/google';
+import { config } from '@fortawesome/fontawesome-svg-core';
+import '@fortawesome/fontawesome-svg-core/styles.css';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/context/AuthContext';
 import './globals.css';
 
-const fonteTitulo = Fraunces({ subsets: ['latin'], variable: '--fonte-titulo', display: 'swap' });
-const fonteCorpo = Source_Sans_3({ subsets: ['latin'], variable: '--fonte-corpo', display: 'swap' });
+config.autoAddCss = false;
+
+const fonteTitulo = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--fonte-titulo', display: 'swap' });
+const fonteCorpo = Inter({ subsets: ['latin'], variable: '--fonte-corpo', display: 'swap' });
+const fonteMono = JetBrains_Mono({ subsets: ['latin'], variable: '--fonte-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: { default: 'TIC-APRENDE · Manual Digital de TIC', template: '%s · TIC-APRENDE' },
   description:
     'Manual digital de Tecnologias de Informação e Comunicação para estudantes e professores da 7ª à 12ª Classe.',
   referrer: 'strict-origin-when-cross-origin',
-  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#1F4D3A',
+  themeColor: '#0D5C4B',
   width: 'device-width',
   initialScale: 1,
 };
 
-// Content-Security-Policy (o GitHub Pages não permite cabeçalhos HTTP, por isso usamos <meta>)
 function politicaSeguranca(): string {
   const origem = (url?: string) => {
     try {
@@ -30,7 +33,8 @@ function politicaSeguranca(): string {
       return '';
     }
   };
-  const api = origem(process.env.NEXT_PUBLIC_API_URL);
+  const authApi = origem(process.env.NEXT_PUBLIC_AUTH_API_URL);
+  const contApi = origem(process.env.NEXT_PUBLIC_CONTEUDOS_API_URL);
   const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
     ? `https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}`
     : '';
@@ -41,8 +45,8 @@ function politicaSeguranca(): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: https:",
     "font-src 'self'",
-    `connect-src 'self' ${api} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com`,
-    `frame-src ${authDomain} https://accounts.google.com`,
+    `connect-src 'self' ${authApi} ${contApi} https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://apis.google.com`,
+    `frame-src ${authDomain} https://accounts.google.com https://apis.google.com`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -52,7 +56,7 @@ function politicaSeguranca(): string {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt" className={`${fonteTitulo.variable} ${fonteCorpo.variable}`}>
+    <html lang="pt" className={`${fonteTitulo.variable} ${fonteCorpo.variable} ${fonteMono.variable}`}>
       <head>
         <meta httpEquiv="Content-Security-Policy" content={politicaSeguranca()} />
       </head>

@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { IconeBiblioteca, IconeCasa, IconePerfil } from './Icones';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faHouse, faBookBookmark, faUser } from '@fortawesome/free-solid-svg-icons';
 
 const ITENS = [
-  { href: '/dashboard/', rotulo: 'Home', Icone: IconeCasa },
-  { href: '/biblioteca/', rotulo: 'Biblioteca', Icone: IconeBiblioteca },
-  { href: '/perfil/', rotulo: 'Perfil', Icone: IconePerfil },
+  { href: '/dashboard/', rotulo: 'Home', icone: faHouse },
+  { href: '/biblioteca/', rotulo: 'Biblioteca', icone: faBookBookmark },
+  { href: '/perfil/', rotulo: 'Perfil', icone: faUser },
 ];
 
 export default function BarraNavegacao() {
@@ -15,12 +16,17 @@ export default function BarraNavegacao() {
 
   return (
     <nav className="nav-inferior" aria-label="Navegação principal">
-      {ITENS.map(({ href, rotulo, Icone }) => {
-        const activo = caminho.startsWith(href);
+      {ITENS.map((item) => {
+        const activo = caminho.startsWith(item.href);
         return (
-          <Link key={href} href={href} className={`nav-inferior__item${activo ? ' activo' : ''}`} aria-current={activo ? 'page' : undefined}>
-            <Icone />
-            <span>{rotulo}</span>
+          <Link
+            key={item.href}
+            href={item.href}
+            className={`nav-inferior__item${activo ? ' activo' : ''}`}
+            aria-current={activo ? 'page' : undefined}
+          >
+            <FontAwesomeIcon icon={item.icone} className="nav-inferior__icone" />
+            <span>{item.rotulo}</span>
           </Link>
         );
       })}

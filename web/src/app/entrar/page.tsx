@@ -4,21 +4,25 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { faEnvelope, faLock, faEye, faEyeSlash, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faGoogle } from '@fortawesome/free-brands-svg-icons';
 import Logo from '@/components/Logo';
-import { IconeGoogle } from '@/components/Icones';
 import { useAuth } from '@/context/AuthContext';
 import { mensagemErroAuth, obterAuth, provedorGoogle } from '@/lib/firebase';
+import { validarEmail } from '@/lib/sanitizacao';
 
 export default function PaginaEntrar() {
   const router = useRouter();
   const { carregando, utilizador, perfil, recarregarPerfil } = useAuth();
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [tentativas, setTentativas] = useState(0);
 
-  // Já autenticado → segue para o destino certo
   useEffect(() => {
     if (carregando || ocupado || !utilizador) return;
     router.replace(perfil ? '/dashboard/' : '/criar-conta/?etapa=perfil');
@@ -45,15 +49,25 @@ export default function PaginaEntrar() {
     ev.preventDefault();
     setErro(null);
     setInfo(null);
-    if (!email.trim() || !senha) {
-      setErro('Preencha o email e a senha.');
+    if (tentativas >= 5) {
+      setErro('Muitas tentativas falhadas. Aguarde um momento ou recupere a sua senha.');
+      return;
+    }
+    const errEmail = validarEmail(email);
+    if (errEmail) {
+      setErro(errEmail);
+      return;
+    }
+    if (!senha) {
+      setErro('Introduza a sua senha.');
       return;
     }
     setOcupado(true);
     try {
-      await signInWithEmailAndPassword(obterAuth(), email.trim(), senha);
+      await signInWithEmailAndPassword(obterAuth(), email.trim().toLowerCase(), senha);
       await depoisDeEntrar();
     } catch (e) {
+      setTentativas((t) => t + 1);
       setErro(mensagemErroAuth((e as { code?: string }).code));
       setOcupado(false);
     }
@@ -62,80 +76,105 @@ export default function PaginaEntrar() {
   async function recuperarSenha() {
     setErro(null);
     setInfo(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
-      setErro('Escreva o seu email no campo acima para recuperar a senha.');
+    const errEmail = validarEmail(email);
+    if (errEmail) {
+      setErro('Escreva o seu email no campo acima para receber o link de recuperação.');
       return;
     }
     try {
-      await sendPasswordResetEmail(obterAuth(), email.trim());
+      await sendPasswordResetEmail(obterAuth(), email.trim().toLowerCase());
     } catch {
-      /* resposta igual para não revelar se o email existe */
+      /* resposta neutra anti-enumeração de contas */
     }
-    setInfo('Se existir uma conta com este email, receberá instruções para criar uma nova senha.');
+    setInfo('Se existir uma conta associada a este email, enviámos instruções para redefinir a senha.');
   }
 
   return (
-    <div className="auth">
-      <div className="auth__topo">
+    <div className="auth-layout">
+      <header className="auth-topo">
         <Logo />
-        <Link href="/criar-conta/" className="ligacao">
+        <Link href="/criar-conta/" className="btn btn--fantasma btn--sm">
           Criar conta
         </Link>
-      </div>
+      </header>
 
-      <main className="cartao">
-        <h1 className="cartao__titulo">Bem-vindo de volta</h1>
-        <p className="cartao__sub">Entre para continuar a estudar.</p>
+      <main className="auth-card">
+        <h1 className="auth-card__titulo">Bem-vindo de volta</h1>
+        <p className="auth-card__sub">Acede à tua conta para continuar a estudar e praticar.</p>
 
-        <div className="formulario">
-          <button type="button" className="botao botao-google botao--bloco" onClick={entrarComGoogle} disabled={ocupado}>
-            <IconeGoogle /> Entrar com Google
+        <div className="form">
+          <button type="button" className="btn btn--google btn--bloco btn--lg" onClick={entrarComGoogle} disabled={ocupado}>
+            <FontAwesomeIcon icon={faGoogle} /> Continuar com Google
           </button>
 
-          <div className="separador">ou com email</div>
+          <div className="separador">ou entrar com email</div>
 
-          <form className="formulario" onSubmit={entrarComEmail} noValidate>
+          <form className="form" onSubmit={entrarComEmail} noValidate>
             <div className="campo">
               <label htmlFor="email">Email</label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                inputMode="email"
-                maxLength={190}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+              <div className="input-wrap">
+                <FontAwesomeIcon icon={faEnvelope} className="input-icone" />
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="seu.email@exemplo.com"
+                  maxLength={190}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))}
+                />
+              </div>
             </div>
+
             <div className="campo">
-              <label htmlFor="senha">Senha</label>
-              <input
-                id="senha"
-                type="password"
-                autoComplete="current-password"
-                maxLength={128}
-                value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-              />
-              <button type="button" className="ligacao" style={{ justifySelf: 'end', fontSize: '0.9rem' }} onClick={recuperarSenha}>
-                Esqueci a senha
-              </button>
+              <div className="campo__linha-topo">
+                <label htmlFor="senha">Senha</label>
+                <button type="button" className="link-inline" onClick={recuperarSenha}>
+                  Esqueci a senha
+                </button>
+              </div>
+              <div className="input-wrap">
+                <FontAwesomeIcon icon={faLock} className="input-icone" />
+                <input
+                  id="senha"
+                  type={verSenha ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  maxLength={128}
+                  value={senha}
+                  onChange={(e) => setSenha(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="input-olho"
+                  onClick={() => setVerSenha((v) => !v)}
+                  aria-label={verSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                >
+                  <FontAwesomeIcon icon={verSenha ? faEyeSlash : faEye} />
+                </button>
+              </div>
             </div>
 
-            {erro && <p className="alerta" role="alert">{erro}</p>}
-            {info && <p className="alerta alerta--ok" role="status">{info}</p>}
+            {erro && <p className="alerta-inline" role="alert">{erro}</p>}
+            {info && <p className="alerta-inline alerta-inline--ok" role="status">{info}</p>}
 
-            <button type="submit" className="botao botao--bloco" disabled={ocupado}>
-              {ocupado ? 'A entrar…' : 'Entrar'}
+            <button type="submit" className="btn btn--primario btn--bloco btn--lg" disabled={ocupado}>
+              {ocupado ? (
+                <>
+                  <FontAwesomeIcon icon={faSpinner} spin /> A entrar…
+                </>
+              ) : (
+                'Entrar'
+              )}
             </button>
           </form>
         </div>
       </main>
 
-      <p className="auth__rodape texto-cinza">
+      <p className="auth-rodape">
         Ainda não tem conta?{' '}
-        <Link href="/criar-conta/" className="ligacao">
-          Criar conta
+        <Link href="/criar-conta/" className="link-inline">
+          Criar conta grátis
         </Link>
       </p>
     </div>

@@ -11,83 +11,84 @@ export interface Perfil {
   criadoEm: string | null;
 }
 
-export interface Contacto {
-  tipo: 'whatsapp' | 'email' | 'sms';
-  valor: string;
-  rotulo: string;
-}
-
-export interface ConfigApp {
-  configuracoes: Record<string, string>;
-  contactos: Contacto[];
-}
-
-export interface LicaoResumo {
-  id: number;
-  slug: string;
+export interface UnidadeFiltro {
+  numero: number;
+  trimestre: string;
   titulo: string;
-  tema?: string;
-  subtema?: string;
-  resumo: string;
-  duracao_min: number;
+  total_temas: number;
+  total_subtemas: number;
 }
 
-export interface Unidade {
-  id: number;
-  titulo: string;
-  descricao: string;
-  trimestre?: string;
-  numero?: number;
-  licoes: LicaoResumo[];
+export interface TemaFiltro {
+  tema: string;
+  numero_unidade_tematica: number;
+  trimestre: string;
+  total_subtemas: number;
 }
 
-export interface Licao {
+export interface SubtemaFiltro {
   id: number;
-  slug: string;
-  titulo: string;
-  resumo: string;
-  conteudo: string;
-  duracao_min: number;
-  unidade: string;
-  unidade_numero?: number;
-  disciplina?: string;
-  trimestre?: string;
-  tema?: string;
-  subtema?: string;
-  objectivos?: string;
-  sugestoes?: string;
+  trimestre: string;
+  numero_unidade_tematica: number;
+  unidade_titulo: string;
+  tema: string;
+  subtema: string;
+}
+
+export interface ConteudoSubtema {
+  id: number;
   classe: number;
-  actualizado_em: string;
-}
-
-export interface ExercicioResumo {
-  id: number;
-  titulo: string;
-  descricao: string;
-  dificuldade: 'facil' | 'medio' | 'dificil';
-  classe: number;
-  trimestre?: string;
+  disciplina: string;
+  trimestre: string;
+  numero_unidade_tematica: number;
+  unidade_titulo: string;
+  tema: string;
+  subtema: string;
+  conteudos: string;
+  resumo: string;
+  objectivos: string;
+  sugestoes: string;
   total_perguntas: number;
 }
 
-export interface Pergunta {
-  id: number;
+export interface PerguntaGerada {
+  chave: string;
+  linhaId: number;
+  numero: number;
+  classe: number;
+  trimestre: string;
+  tema: string;
+  subtema: string;
+  tipo: 'multipla' | 'vf';
   enunciado: string;
-  tipo?: 'multipla' | 'vf';
-  opcoes: { id: number; texto: string }[];
+  opcoes: { codigo: string; texto: string }[];
 }
 
-export interface Correccao {
-  total: number;
-  acertos: number;
-  percentagem: number;
-  correccao: {
-    perguntaId: number;
-    escolhida: number | null;
-    correcta: number | null;
-    acertou: boolean;
-    explicacao: string;
-  }[];
+export interface ResultadoCorreccao {
+  chave: string;
+  acertou: boolean;
+  respostaCorrecta: string;
+  textoRespostaCorrecta: string;
+  textoRespostaEscolhida: string;
+  explicacao: string;
+  enunciado: string;
+  tema: string;
+  subtema: string;
+  trimestre: string;
+  classe: number;
+}
+
+export interface ErroGuardado {
+  id: string;
+  classe: number;
+  trimestre: string;
+  tema: string;
+  subtema: string;
+  enunciado: string;
+  respostaUtilizador: string;
+  respostaCorrecta: string;
+  explicacao: string;
+  actualizadoEm?: string;
 }
 
 export interface Livro {
@@ -98,11 +99,4 @@ export interface Livro {
   descricao: string;
   capa_url: string | null;
   ficheiro_url: string | null;
-}
-
-export interface Pagina {
-  slug: string;
-  titulo: string;
-  conteudo: string;
-  actualizado_em: string;
 }

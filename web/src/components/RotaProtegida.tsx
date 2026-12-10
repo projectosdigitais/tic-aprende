@@ -3,14 +3,8 @@
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { Aviso, Carregador } from './Estados';
+import { Aviso, SkeletonPainel } from './Estados';
 
-/**
- * Protege páginas privadas:
- * - sem sessão → /entrar
- * - com sessão mas sem perfil → /criar-conta?etapa=perfil
- * (A protecção REAL está no Worker, que valida o token em cada pedido.)
- */
 export default function RotaProtegida({ children }: { children: ReactNode }) {
   const { carregando, utilizador, perfil, erroPerfil, recarregarPerfil } = useAuth();
   const router = useRouter();
@@ -21,7 +15,7 @@ export default function RotaProtegida({ children }: { children: ReactNode }) {
     else if (!perfil) router.replace('/criar-conta/?etapa=perfil');
   }, [carregando, utilizador, perfil, erroPerfil, router]);
 
-  if (erroPerfil && utilizador) {
+  if (erroPerfil && utilizador && !perfil) {
     return (
       <div className="ecra-centro">
         <Aviso mensagem={erroPerfil} aoRepetir={() => void recarregarPerfil()} />
@@ -29,10 +23,11 @@ export default function RotaProtegida({ children }: { children: ReactNode }) {
     );
   }
 
-  if (carregando || !utilizador || !perfil) {
+  // Se ainda está a hidratar, mostra Skeleton estrutural suave (sem "A verificar sessão…")
+  if (!perfil) {
     return (
-      <div className="ecra-centro">
-        <Carregador texto="A verificar sessão…" />
+      <div className="shell-skeleton">
+        <SkeletonPainel />
       </div>
     );
   }

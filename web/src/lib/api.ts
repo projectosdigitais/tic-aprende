@@ -1,6 +1,7 @@
 import { obterAuth } from './firebase';
 
-const BASE = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/+$/, '');
+const AUTH_BASE = (process.env.NEXT_PUBLIC_AUTH_API_URL || '').replace(/\/+$/, '');
+const CONTEUDOS_BASE = (process.env.NEXT_PUBLIC_CONTEUDOS_API_URL || '').replace(/\/+$/, '');
 
 export class ErroApi extends Error {
   estado: number;
@@ -13,15 +14,13 @@ export class ErroApi extends Error {
 }
 
 type Opcoes = {
-  metodo?: 'GET' | 'POST' | 'PATCH';
+  metodo?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   corpo?: unknown;
-  /** false = rota pública (não envia token) */
   autenticado?: boolean;
   sinal?: AbortSignal;
 };
 
-/** Cliente único da API (Cloudflare Worker). Toda a lógica de negócio vive no Worker. */
-export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+async function chamar<T>(base: string, caminho: string, opcoes: Opcoes = {}): Promise<T> {
   const cabecalhos: Record<string, string> = { Accept: 'application/json' };
   if (opcoes.corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
 
@@ -33,7 +32,7 @@ export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
 
   let resposta: Response;
   try {
-    resposta = await fetch(`${BASE}/v1${caminho}`, {
+    resposta = await fetch(`${base}/v1${caminho}`, {
       method: opcoes.metodo ?? 'GET',
       headers: cabecalhos,
       body: opcoes.corpo !== undefined ? JSON.stringify(opcoes.corpo) : undefined,
@@ -43,7 +42,7 @@ export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ErroApi(0, 'Sem ligação ao servidor. Verifique a internet.');
+    throw new ErroApi(0, 'Sem ligação ao servidor. Verifique a sua internet.');
   }
 
   const dados = (await resposta.json().catch(() => ({}))) as {
@@ -54,4 +53,14 @@ export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
     throw new ErroApi(resposta.status, dados.erro ?? 'Ocorreu um erro inesperado.', dados.campos);
   }
   return dados as T;
+}
+
+/** Worker 1 — Firebase (Perfis e Meus Erros). */
+export function apiAuth<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  return chamar<T>(AUTH_BASE, caminho, opcoes);
+}
+
+/** Worker 2 — Cloudflare D1 (Filtros em cascata, Conteúdos, Exercícios e Livros). */
+export function apiConteudos<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  return chamar<T>(CONTEUDOS_BASE, caminho, opcoes);
 }
