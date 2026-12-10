@@ -1,28 +1,25 @@
-name: Publicar site (GitHub Pages)
+name: Publicar site (Firebase Hosting)
 
 on:
   push:
     branches: [main]
     paths:
       - 'web/**'
+      - 'firebase.json'
+      - '.firebaserc'
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: firebase-hosting
   cancel-in-progress: true
 
 jobs:
-  build:
+  deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     steps:
       - uses: actions/checkout@v4
 
@@ -30,54 +27,47 @@ jobs:
         with:
           node-version: 22
 
-      - name: Definir caminho base do GitHub Pages
-        run: |
-          REPO="${{ github.event.repository.name }}"
-          if [[ "$REPO" == *.github.io ]]; then
-            echo "NEXT_PUBLIC_BASE_PATH=" >> "$GITHUB_ENV"
-          else
-            echo "NEXT_PUBLIC_BASE_PATH=/$REPO" >> "$GITHUB_ENV"
-          fi
-
-      - name: Verificar variáveis obrigatórias
+      - name: Verificar variáveis e segredos obrigatórios
         env:
           API_URL: ${{ vars.API_URL }}
-          FB_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FB_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
-          FB_PROJECT: ${{ vars.FIREBASE_PROJECT_ID }}
-          FB_APP: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           falta=0
-          for v in API_URL FB_KEY FB_DOMAIN FB_PROJECT FB_APP; do
-            if [ -z "${!v}" ]; then echo "::error::Variável em falta: $v (ver README)"; falta=1; fi
+          for v in API_URL FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_PROJECT_ID FIREBASE_APP_ID FIREBASE_SERVICE_ACCOUNT; do
+            if [ -z "${!v}" ]; then echo "::error::Em falta no GitHub: $v"; falta=1; fi
           done
           exit $falta
 
-      - name: Instalar dependências
+      - name: Instalar dependências do site
+        working-directory: web
         run: npm install --no-audit --no-fund
 
-      - name: Compilar
+      - name: Compilar Next.js
+        working-directory: web
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+          NEXT_PUBLIC_BASE_PATH: ''
           NEXT_PUBLIC_API_URL: ${{ vars.API_URL }}
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           NEXT_PUBLIC_FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
 
-      - run: touch out/.nojekyll
+      - name: Publicar no Firebase Hosting (ticaprende.web.app)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools deploy --only hosting:ticaprende --project "$FIREBASE_PROJECT_ID" --non-interactive
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/out
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Limpar credencial temporária
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"

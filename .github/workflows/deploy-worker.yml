@@ -34,14 +34,13 @@ jobs:
       - name: Verificar segredos e variáveis
         env:
           D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
-          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
-          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           falta=0
-          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID D1_DATABASE_ID FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY ALLOWED_ORIGINS FIREBASE_PROJECT_ID; do
-            if [ -z "${!v}" ]; then echo "::error::Em falta: $v (ver README)"; falta=1; fi
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID D1_DATABASE_ID FIREBASE_SERVICE_ACCOUNT ALLOWED_ORIGINS FIREBASE_PROJECT_ID; do
+            if [ -z "${!v}" ]; then echo "::error::Em falta no GitHub: $v"; falta=1; fi
           done
           exit $falta
 
@@ -66,8 +65,7 @@ jobs:
 
       - name: Definir segredos do Worker
         env:
-          FIREBASE_CLIENT_EMAIL: ${{ secrets.FIREBASE_CLIENT_EMAIL }}
-          FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          printf '%s' "$FIREBASE_CLIENT_EMAIL" | npx wrangler secret put FIREBASE_CLIENT_EMAIL
-          printf '%s' "$FIREBASE_PRIVATE_KEY" | npx wrangler secret put FIREBASE_PRIVATE_KEY
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -erj '.client_email' | npx wrangler secret put FIREBASE_CLIENT_EMAIL
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" | jq -erj '.private_key' | npx wrangler secret put FIREBASE_PRIVATE_KEY
