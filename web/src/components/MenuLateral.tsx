@@ -14,7 +14,6 @@ import {
   faPenToSquare,
   faTriangleExclamation,
   faChartLine,
-  faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
 import Modal from './Modal';
 import AvatarUtilizador from './AvatarUtilizador';
@@ -43,7 +42,7 @@ const LINKS_INSTITUCIONAIS = [
 export default function MenuLateral({ aberto, aoFechar, aoAbrirContactos }: Props) {
   const router = useRouter();
   const caminho = (usePathname() || '/').replace(/\/+$/, '') + '/';
-  const { utilizador, perfil, ehAdmin, sair } = useAuth();
+  const { utilizador, perfil, sair } = useAuth();
 
   async function terminar() {
     aoFechar();
@@ -90,21 +89,6 @@ export default function MenuLateral({ aberto, aoFechar, aoAbrirContactos }: Prop
       <nav aria-label="Menu institucional" className="drawer-seccao">
         <span className="drawer-rotulo">Plataforma</span>
         <ul className="menu-lista">
-          {ehAdmin && (
-            <li>
-              <Link
-                href="/admin/"
-                className={`menu-item menu-item--admin${caminho.startsWith('/admin/') ? ' activo' : ''}`}
-                onClick={aoFechar}
-              >
-                <span className="menu-item__icone">
-                  <FontAwesomeIcon icon={faShieldHalved} />
-                </span>
-                <span className="menu-item__label">Painel Administrativo</span>
-                <FontAwesomeIcon icon={faChevronRight} className="menu-item__seta" />
-              </Link>
-            </li>
-          )}
           {LINKS_INSTITUCIONAIS.map((item) => (
             <li key={item.href}>
               <Link

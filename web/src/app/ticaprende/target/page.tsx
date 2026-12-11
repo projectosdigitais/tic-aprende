@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faUsers, faBookBookmark, faDatabase, faShieldHalved, faLock } from '@fortawesome/free-solid-svg-icons';
+import { faUsers, faBookBookmark, faDatabase, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
 import AppShell from '@/components/AppShell';
 import AbaUtilizadores from '@/components/admin/AbaUtilizadores';
@@ -13,36 +13,35 @@ import { useAuth } from '@/context/AuthContext';
 
 type Aba = 'utilizadores' | 'biblioteca' | 'd1';
 
-function PainelAdmin() {
+function PainelGestao() {
   const { ehAdmin } = useAuth();
   const [aba, setAba] = useState<Aba>('utilizadores');
 
+  // Para utilizadores comuns, apresenta resposta neutra de página inexistente (sem expor que é área administrativa)
   if (!ehAdmin) {
     return (
-      <AppShell titulo="Acesso Restrito" subtitulo="Área exclusiva para administradores" voltarPara="/dashboard/">
-        <section className="vazio">
-          <span className="vazio__icone">
-            <FontAwesomeIcon icon={faLock} />
-          </span>
-          <strong>Acesso reservado à administração</strong>
-          <p>A sua conta não possui permissões administrativas para gerir o TIC-APRENDE.</p>
-          <div className="vazio__accao">
-            <Link href="/dashboard/" className="btn btn--primario btn--sm">
-              Voltar ao Painel
-            </Link>
-          </div>
-        </section>
-      </AppShell>
+      <div className="auth-layout">
+        <main className="auth-card" style={{ textAlign: 'center', marginTop: '3rem' }}>
+          <p style={{ fontSize: '3rem', fontWeight: 800, color: 'var(--primaria)', lineHeight: 1 }}>404</p>
+          <h1 className="auth-card__titulo" style={{ justifyContent: 'center', marginTop: '0.6rem' }}>
+            Página não encontrada
+          </h1>
+          <p className="auth-card__sub">O endereço solicitado não está disponível.</p>
+          <Link href="/dashboard/" className="btn btn--primario btn--sm">
+            Voltar ao início
+          </Link>
+        </main>
+      </div>
     );
   }
 
   return (
     <AppShell
-      titulo="Painel Administrativo"
-      subtitulo="Gestão completa de Utilizadores, Biblioteca e Banco D1"
+      titulo="Painel de Gestão"
+      subtitulo="Utilizadores, Biblioteca (PDFs) e Banco D1"
       voltarPara="/dashboard/"
     >
-      <div className="admin-tabs" role="tablist" aria-label="Secções administrativas">
+      <div className="admin-tabs" role="tablist" aria-label="Secções de gestão">
         <button
           type="button"
           role="tab"
@@ -73,7 +72,7 @@ function PainelAdmin() {
       </div>
 
       <div className="admin-badge-seg">
-        <FontAwesomeIcon icon={faShieldHalved} /> Sessão administrativa verificada · Todas as alterações são validadas nos servidores Cloudflare Workers.
+        <FontAwesomeIcon icon={faShieldHalved} /> Sessão administrativa verificada · Rota privada com validação nos 3 Workers.
       </div>
 
       {aba === 'utilizadores' && <AbaUtilizadores />}
@@ -83,10 +82,10 @@ function PainelAdmin() {
   );
 }
 
-export default function PaginaAdmin() {
+export default function PaginaTarget() {
   return (
     <RotaProtegida>
-      <PainelAdmin />
+      <PainelGestao />
     </RotaProtegida>
   );
 }

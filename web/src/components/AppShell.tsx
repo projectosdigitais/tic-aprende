@@ -19,7 +19,6 @@ import {
   faFileContract,
   faHeart,
   faRightFromBracket,
-  faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
 import Logo from './Logo';
 import AvatarUtilizador from './AvatarUtilizador';
@@ -50,7 +49,7 @@ const LINKS_SIDEBAR = [
 export default function AppShell({ titulo, subtitulo, voltarPara, modoDashboard = false, children }: Props) {
   const caminho = (usePathname() || '/').replace(/\/+$/, '') + '/';
   const router = useRouter();
-  const { utilizador, perfil, ehAdmin, sair } = useAuth();
+  const { utilizador, perfil, sair } = useAuth();
   const [menu, setMenu] = useState(false);
   const [contactos, setContactos] = useState(false);
 
@@ -78,12 +77,6 @@ export default function AppShell({ titulo, subtitulo, voltarPara, modoDashboard 
               </Link>
             );
           })}
-          {ehAdmin && (
-            <Link href="/admin/" className={`sidebar__link sidebar__link--admin${caminho.startsWith('/admin/') ? ' activo' : ''}`}>
-              <FontAwesomeIcon icon={faShieldHalved} className="sidebar__icone" />
-              <span>Administração</span>
-            </Link>
-          )}
         </nav>
 
         <div className="sidebar__sec">
