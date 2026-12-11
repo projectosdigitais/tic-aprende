@@ -163,6 +163,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <meta httpEquiv="Content-Security-Policy" content={politicaSeguranca()} />
         <link rel="manifest" href="/manifest.json" />
         <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});});}",
+          }}
+        />
+        <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD_SITE) }}
         />
