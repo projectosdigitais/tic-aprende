@@ -28,6 +28,7 @@ import {
 import Logo from '@/components/Logo';
 import IconeGoogle from '@/components/IconeGoogle';
 import ModalContactos from '@/components/ModalContactos';
+import { BotaoTema } from '@/components/TemaContext';
 import { useAuth } from '@/context/AuthContext';
 import { mensagemErroAuth, obterAuth, provedorGoogle } from '@/lib/firebase';
 import { validarEmail } from '@/lib/sanitizacao';
@@ -136,6 +137,7 @@ export default function PaginaInicial() {
         <header className="landing__topo container">
           <Logo href="/" claro />
           <nav className="landing__topo-accoes" aria-label="Navegação inicial">
+            <BotaoTema variante="topo" />
             <Link href="/sobre/" className="btn btn--topo-suave btn--sm">
               Sobre
             </Link>
@@ -149,9 +151,9 @@ export default function PaginaInicial() {
           <span className="pub-badge">
             <FontAwesomeIcon icon={faGraduationCap} /> {SITE.subtitulo} · 7ª à 12ª Classe
           </span>
-          <h1>Aprende TIC com conteúdos oficiais e prática guiada.</h1>
+          <h1>Aprender hoje, transformar o amanhã!</h1>
           <p>
-            Manual digital gratuito alinhado ao Programa INDE/MEC de Moçambique para estudantes e professores.
+            Manual digital gratuito de TIC alinhado ao Programa Oficial INDE/MEC de Moçambique para estudantes e professores.
           </p>
         </div>
 
@@ -367,9 +369,13 @@ export default function PaginaInicial() {
                   <FontAwesomeIcon icon={faChartLine} /> Registo de progresso, notas 0–20 e caderno de Meus Erros
                 </li>
                 <li>
-                  <FontAwesomeIcon icon={faFilePdf} /> Exportação de apontamentos em PDF para Professores
+                  <FontAwesomeIcon icon={faFilePdf} /> Download de apontamentos em PDF para Estudantes e Professores
                 </li>
               </ul>
+
+              <p className="home-autoria-nota">
+                Idealizado por <strong>{SITE.autor}</strong> — {SITE.autorCargo}.
+              </p>
 
               <button
                 type="button"
@@ -400,8 +406,8 @@ export default function PaginaInicial() {
               </span>
               <h3>Para Estudantes</h3>
               <p>
-                Prepare-se para testes e exames a partir do telemóvel ou computador com conteúdos claros, resumos
-                rápidos, exercícios oficiais e revisão automática dos erros cometidos.
+                Prepare-se para testes e exames no telemóvel ou computador com conteúdos claros, resumos rápidos,
+                apontamentos em PDF para estudar offline, exercícios oficiais (0–20) e revisão em Meus Erros.
               </p>
             </article>
             <article className="pub-card">
@@ -411,7 +417,7 @@ export default function PaginaInicial() {
               <h3>Para Professores</h3>
               <p>
                 Aceda a objectivos no infinitivo, sugestões metodológicas e gere apontamentos em PDF organizados com o
-                cabeçalho oficial do TIC-APRENDE para apoiar as suas aulas.
+                cabeçalho oficial do TIC-APRENDE para planificar e apoiar as suas aulas.
               </p>
             </article>
           </div>
@@ -440,7 +446,10 @@ export default function PaginaInicial() {
             </button>
           </nav>
           <p>
-            © {new Date().getFullYear()} {SITE.nome} · {SITE.subtitulo} · Criado por {SITE.autor}
+            © {new Date().getFullYear()} {SITE.nome} · {SITE.slogan} · Todos os direitos reservados.
+          </p>
+          <p className="landing__autoria">
+            Criado por <strong>{SITE.autor}</strong> — {SITE.autorCargo}
           </p>
         </div>
       </footer>

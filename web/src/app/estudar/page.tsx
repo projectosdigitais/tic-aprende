@@ -537,30 +537,29 @@ function EstudarCascata() {
       {!quizPerguntas && conteudos.length > 0 && (
         <div className="estudo-layout animar-entrada">
           <aside className="estudo-toolbar" aria-label="Controlos de leitura">
-            {/* Privilégio exclusivo de Professor */}
-            {ehProfessor && (
-              <div className="toolbar-grupo toolbar-professor">
-                <span className="toolbar-rotulo toolbar-rotulo--prof">
-                  <FontAwesomeIcon icon={faChalkboardUser} /> Modo Professor
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--primario btn--sm btn--bloco"
-                  onClick={exportarPdfProfessor}
-                  disabled={gerandoPdf}
-                >
-                  {gerandoPdf ? (
-                    <>
-                      <FontAwesomeIcon icon={faSpinner} spin /> A gerar PDF…
-                    </>
-                  ) : (
-                    <>
-                      <FontAwesomeIcon icon={faFilePdf} /> Obter PDF (Apontamento)
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
+            {/* Exportação de Apontamento em PDF — disponível para Estudantes e Professores */}
+            <div className="toolbar-grupo toolbar-professor">
+              <span className="toolbar-rotulo toolbar-rotulo--prof">
+                <FontAwesomeIcon icon={ehProfessor ? faChalkboardUser : faFilePdf} />{' '}
+                {ehProfessor ? 'Modo Professor · PDF' : 'Apontamento em PDF'}
+              </span>
+              <button
+                type="button"
+                className="btn btn--primario btn--sm btn--bloco"
+                onClick={exportarPdfProfessor}
+                disabled={gerandoPdf}
+              >
+                {gerandoPdf ? (
+                  <>
+                    <FontAwesomeIcon icon={faSpinner} spin /> A gerar PDF…
+                  </>
+                ) : (
+                  <>
+                    <FontAwesomeIcon icon={faFilePdf} /> Baixar PDF (Apontamento)
+                  </>
+                )}
+              </button>
+            </div>
 
             <div className="toolbar-grupo">
               <span className="toolbar-rotulo">Modo de leitura</span>

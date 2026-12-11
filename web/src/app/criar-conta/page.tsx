@@ -288,7 +288,7 @@ function FormularioCriarConta() {
                     />
                     <FontAwesomeIcon icon={faGraduationCap} className="card-opcao__icone" />
                     <strong>Estudante</strong>
-                    <small>Estudar e praticar</small>
+                    <small>Estudar, praticar e baixar PDF</small>
                   </label>
                   <label className={`card-opcao${dados.nivel === 'professor' ? ' activo' : ''}`}>
                     <input
@@ -300,7 +300,7 @@ function FormularioCriarConta() {
                     />
                     <FontAwesomeIcon icon={faChalkboardUser} className="card-opcao__icone" />
                     <strong>Professor</strong>
-                    <small>Ensinar + exportar PDF</small>
+                    <small>Planear aulas e gerar PDF</small>
                   </label>
                 </div>
                 {erros.nivel && (

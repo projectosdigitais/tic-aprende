@@ -17,6 +17,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import Modal from './Modal';
 import AvatarUtilizador from './AvatarUtilizador';
+import { BotaoTema } from './TemaContext';
 import { useAuth } from '@/context/AuthContext';
 import { nomeClasse } from '@/lib/util';
 
@@ -89,6 +90,9 @@ export default function MenuLateral({ aberto, aoFechar, aoAbrirContactos }: Prop
       <nav aria-label="Menu institucional" className="drawer-seccao">
         <span className="drawer-rotulo">Plataforma</span>
         <ul className="menu-lista">
+          <li>
+            <BotaoTema variante="drawer" />
+          </li>
           {LINKS_INSTITUCIONAIS.map((item) => (
             <li key={item.href}>
               <Link

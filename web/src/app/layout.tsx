@@ -4,6 +4,7 @@ import { config } from '@fortawesome/fontawesome-svg-core';
 import '@fortawesome/fontawesome-svg-core/styles.css';
 import type { ReactNode } from 'react';
 import { AuthProvider } from '@/context/AuthContext';
+import { TemaProvider } from '@/components/TemaContext';
 import PwaManager from '@/components/PwaManager';
 import './globals.css';
 
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
     template: '%s · TIC-APRENDE',
   },
   description:
-    'Manual Digital de TIC para estudantes e professores do Ensino Secundário em Moçambique (7ª à 12ª Classe). Conteúdos oficiais INDE/MEC, resumos, exercícios com correcção e nota 0–20, biblioteca e modo professor.',
+    'TIC-APRENDE — Aprender hoje, transformar o amanhã! Manual Digital gratuito de TIC (7ª à 12ª Classe) idealizado pelo Professor Manuel Joaquim Manuel, Docente de TIC na Escola Secundária de Mafambisse, Distrito de Dondo, Província de Sofala, Moçambique.',
   keywords: [
     'TIC-APRENDE',
     'Manual Digital de TIC',
@@ -161,10 +162,16 @@ const JSON_LD_SITE = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt" className={`${fonteTitulo.variable} ${fonteCorpo.variable} ${fonteMono.variable}`}>
+    <html lang="pt" suppressHydrationWarning className={`${fonteTitulo.variable} ${fonteCorpo.variable} ${fonteMono.variable}`}>
       <head>
         <meta httpEquiv="Content-Security-Policy" content={politicaSeguranca()} />
         <link rel="manifest" href="/manifest.json" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('tic_aprende_tema');if(t==='escuro'){document.documentElement.dataset.tema='escuro';}}catch(e){}",
+          }}
+        />
         <script
           dangerouslySetInnerHTML={{
             __html:
@@ -177,10 +184,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
-        <AuthProvider>
-          {children}
-          <PwaManager />
-        </AuthProvider>
+        <TemaProvider>
+          <AuthProvider>
+            {children}
+            <PwaManager />
+          </AuthProvider>
+        </TemaProvider>
       </body>
     </html>
   );

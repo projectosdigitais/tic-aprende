@@ -25,6 +25,7 @@ import AvatarUtilizador from './AvatarUtilizador';
 import BarraNavegacao from './BarraNavegacao';
 import MenuLateral from './MenuLateral';
 import ModalContactos from './ModalContactos';
+import { BotaoTema } from './TemaContext';
 import { useAuth } from '@/context/AuthContext';
 import { nomeClasse } from '@/lib/util';
 
@@ -80,6 +81,7 @@ export default function AppShell({ titulo, subtitulo, voltarPara, modoDashboard 
         </nav>
 
         <div className="sidebar__sec">
+          <BotaoTema variante="sidebar" />
           <button type="button" className="sidebar__mini" onClick={() => setContactos(true)}>
             <FontAwesomeIcon icon={faHeadset} /> Contactos
           </button>
@@ -132,9 +134,12 @@ export default function AppShell({ titulo, subtitulo, voltarPara, modoDashboard 
                   <small>Manual Digital de TIC</small>
                 </div>
               </div>
-              <button type="button" className="btn btn--contactos-topo" onClick={() => setContactos(true)}>
-                <FontAwesomeIcon icon={faHeadset} /> <span>Contactos</span>
-              </button>
+              <div className="topbar__dir">
+                <BotaoTema variante="topo" />
+                <button type="button" className="btn btn--contactos-topo" onClick={() => setContactos(true)}>
+                  <FontAwesomeIcon icon={faHeadset} /> <span>Contactos</span>
+                </button>
+              </div>
             </header>
           ) : (
             <header className="topbar">
@@ -153,9 +158,12 @@ export default function AppShell({ titulo, subtitulo, voltarPara, modoDashboard 
                   {subtitulo && <p>{subtitulo}</p>}
                 </div>
               </div>
-              <button type="button" className="btn-icone btn-icone--topo so-mobile" aria-label="Abrir menu" onClick={() => setMenu(true)}>
-                <FontAwesomeIcon icon={faBars} />
-              </button>
+              <div className="topbar__dir">
+                <BotaoTema variante="topo" />
+                <button type="button" className="btn-icone btn-icone--topo so-mobile" aria-label="Abrir menu" onClick={() => setMenu(true)}>
+                  <FontAwesomeIcon icon={faBars} />
+                </button>
+              </div>
             </header>
           )}
           {/* Curva suave na base do cabeçalho azul */}

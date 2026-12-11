@@ -4816,3 +4816,483 @@ select {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ---------- Melhorias: Topbar dir, Sobre (13 secções + Foto), Termos & Dark Mode Global ---------- */
+
+.topbar__dir {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.tema-estado-pill {
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  background: var(--primaria-clara);
+  color: var(--primaria-hover);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.home-autoria-nota {
+  margin-bottom: 0.9rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--raio-sm);
+  background: var(--primaria-suave);
+  border: 1px solid var(--primaria-borda);
+  font-size: 0.8rem;
+  color: var(--texto-sec);
+  line-height: 1.45;
+}
+
+.landing__autoria {
+  font-size: 0.79rem;
+  color: var(--texto-sec);
+  max-width: 46rem;
+}
+
+/* Foto do Fundador (admin.png) & Secções do Sobre */
+.fundador-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 1rem;
+  border-color: var(--primaria-borda);
+  background: linear-gradient(135deg, var(--surface), var(--primaria-suave));
+}
+
+@media (min-width: 640px) {
+  .fundador-banner {
+    flex-direction: row;
+    text-align: left;
+  }
+}
+
+.fundador-foto {
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--primaria-media);
+  background: var(--primaria-clara);
+  box-shadow: var(--sombra-md);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.fundador-foto--lg {
+  width: 108px;
+  height: 108px;
+}
+
+.fundador-foto--sm {
+  width: 58px;
+  height: 58px;
+}
+
+.fundador-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fundador-foto--fallback {
+  background: linear-gradient(135deg, var(--primaria-media), var(--primaria-hover));
+  color: #ffffff;
+  font-family: var(--fonte-t);
+  font-weight: 800;
+  font-size: 1.65rem;
+}
+
+.fundador-foto--sm.fundador-foto--fallback {
+  font-size: 1.05rem;
+}
+
+.fundador-banner__info {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+}
+
+@media (min-width: 640px) {
+  .fundador-banner__info {
+    justify-items: start;
+  }
+}
+
+.fundador-banner__info h2 {
+  font-size: 1.32rem;
+}
+
+.fundador-banner__cargo {
+  font-size: 0.89rem;
+  color: var(--texto-sec);
+}
+
+.fundador-banner__contactos {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primaria-hover);
+}
+
+@media (min-width: 640px) {
+  .fundador-banner__contactos {
+    justify-content: flex-start;
+  }
+}
+
+.sobre-bloco {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.sobre-bloco h2 {
+  font-size: 1.14rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sobre-dupla {
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 720px) {
+  .sobre-dupla {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.sobre-divisor {
+  height: 1px;
+  background: var(--borda);
+  margin: 0.4rem 0;
+}
+
+.sobre-lista-check {
+  list-style: none;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.sobre-lista-check li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--texto-sec);
+}
+
+.sobre-lista-check svg {
+  color: var(--primaria);
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.sobre-func-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 600px) {
+  .sobre-func-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .sobre-func-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.sobre-func-card {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+
+.sobre-valores-grid {
+  display: grid;
+  gap: 0.6rem;
+}
+
+@media (min-width: 640px) {
+  .sobre-valores-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.sobre-valor-item {
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--raio-sm);
+  background: var(--bg);
+  border: 1px solid var(--borda);
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sobre-valor-item strong {
+  color: var(--primaria-hover);
+  font-size: 0.92rem;
+}
+
+.sobre-valor-item span {
+  font-size: 0.84rem;
+  color: var(--texto-sec);
+}
+
+.fundador-assinatura {
+  margin-top: 0.5rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--primaria-borda);
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.fundador-assinatura strong {
+  display: block;
+  font-size: 0.98rem;
+}
+
+.fundador-assinatura small {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--texto-sec);
+}
+
+.sobre-fecho {
+  margin-top: 0.5rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--raio);
+  background: var(--primaria-clara);
+  color: var(--primaria-hover) !important;
+  text-align: center;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.sobre-fecho span {
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+/* Termos de Uso enriquecidos */
+.termos-resumo-alerta {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  border-color: var(--primaria-borda);
+  background: var(--primaria-suave);
+}
+
+.termos-resumo-alerta__ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--primaria);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  flex-shrink: 0;
+}
+
+.termos-resumo-alerta strong {
+  color: var(--texto);
+}
+
+.termos-resumo-alerta p {
+  margin-top: 0.25rem;
+}
+
+.termos-sec__lista--rica {
+  list-style: none;
+  padding-left: 0;
+  gap: 0.55rem;
+}
+
+.termos-sec__lista--rica li {
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--raio-sm);
+  background: var(--bg);
+  border: 1px solid var(--borda);
+  line-height: 1.5;
+}
+
+.termos-sec__lista--rica li strong {
+  color: var(--texto);
+}
+
+/* =====================================================================
+   MODO ESCURO GLOBAL (Dark Mode — html[data-tema="escuro"])
+   Reflecte em TODAS as páginas do sistema instantaneamente.
+   ===================================================================== */
+
+html[data-tema='escuro'] {
+  color-scheme: dark;
+  --bg: #0b1220;
+  --surface: #111c2e;
+  --surface-alt: #182740;
+  --borda: #1f3250;
+  --borda-forte: #2d466d;
+
+  --texto: #f1f5f9;
+  --texto-sec: #cbd5e1;
+  --texto-suave: #94a3b8;
+
+  --primaria: #0ea5e9;
+  --primaria-media: #38bdf8;
+  --primaria-hover: #7dd3fc;
+  --primaria-clara: rgba(56, 189, 248, 0.16);
+  --primaria-suave: rgba(14, 165, 233, 0.11);
+  --primaria-borda: rgba(56, 189, 248, 0.34);
+
+  --acento: #f59e0b;
+  --acento-clara: rgba(245, 158, 11, 0.14);
+  --acento-borda: rgba(245, 158, 11, 0.36);
+
+  --erro: #f87171;
+  --erro-clara: rgba(239, 68, 68, 0.15);
+  --erro-borda: rgba(248, 113, 113, 0.36);
+
+  --ok: #4ade80;
+  --ok-clara: rgba(34, 197, 94, 0.15);
+  --ok-borda: rgba(74, 222, 128, 0.35);
+
+  --sombra-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --sombra-sm: 0 4px 12px -2px rgba(0, 0, 0, 0.45);
+  --sombra-md: 0 14px 28px -8px rgba(0, 0, 0, 0.55);
+  --sombra-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7);
+}
+
+html[data-tema='escuro'] .header-curvo-wrap {
+  background: linear-gradient(135deg, #0369a1 0%, #075985 52%, #0c4a6e 100%);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.55);
+}
+
+html[data-tema='escuro'] .card-estudar {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 60%, #075985 100%);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+html[data-tema='escuro'] .nav-inferior {
+  background: rgba(17, 28, 46, 0.94);
+  border-top-color: var(--borda);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45);
+}
+
+html[data-tema='escuro'] .campo input,
+html[data-tema='escuro'] .campo select,
+html[data-tema='escuro'] .campo textarea,
+html[data-tema='escuro'] .busca-box input,
+html[data-tema='escuro'] .admin-card select,
+html[data-tema='escuro'] .admin-card textarea,
+html[data-tema='escuro'] .admin-data-campo input[type='date'],
+html[data-tema='escuro'] .admin-q-card__topo select,
+html[data-tema='escuro'] .qtd-manual input {
+  background: #0d1728;
+  color: var(--texto);
+  border-color: var(--borda-forte);
+}
+
+html[data-tema='escuro'] .btn--google {
+  background: #182740;
+  color: #f1f5f9;
+  border-color: var(--borda-forte);
+}
+
+html[data-tema='escuro'] .btn--google:hover:not(:disabled) {
+  background: #1f3354;
+}
+
+html[data-tema='escuro'] .btn--branco {
+  background: #e0f2fe;
+  color: #0c4a6e;
+  border-color: #bae6fd;
+}
+
+html[data-tema='escuro'] .btn--papel {
+  background: #182740;
+  color: var(--texto);
+  border-color: var(--borda-forte);
+}
+
+html[data-tema='escuro'] .badge--suave {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+html[data-tema='escuro'] .caixa-pedagogica--resumo {
+  background: #142136;
+  border-color: var(--borda-forte);
+}
+
+html[data-tema='escuro'] .caixa-pedagogica--sug h4,
+html[data-tema='escuro'] .prog-nota--suficiente {
+  color: #fbbf24;
+}
+
+html[data-tema='escuro'] .feedback--ok,
+html[data-tema='escuro'] .comp-item--ok {
+  color: #86efac;
+}
+
+html[data-tema='escuro'] .feedback--erro,
+html[data-tema='escuro'] .comp-item--erro {
+  color: #fca5a5;
+}
+
+html[data-tema='escuro'] .auth-loader-overlay {
+  background: rgba(17, 28, 46, 0.94);
+}
+
+html[data-tema='escuro'] .pub-historia,
+html[data-tema='escuro'] .doar-hero,
+html[data-tema='escuro'] .card-livro__capa {
+  background: linear-gradient(145deg, #132238, #0f1b2e);
+}
+
+html[data-tema='escuro'] .card-atalho--erros .card-atalho__icone,
+html[data-tema='escuro'] .stat-card__icone--ouro {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+html[data-tema='escuro'] .contacto--whatsapp .contacto__icone {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+}
+
+html[data-tema='escuro'] .contacto--sms .contacto__icone {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+}
+
+html[data-tema='escuro'] .admin-status-bar.ok {
+  color: #86efac;
+}
+
+html[data-tema='escuro'] .admin-status-bar.aviso-barra {
+  color: #fcd34d;
+}
+
+html[data-tema='escuro'] .skeleton {
+  background: linear-gradient(90deg, #182740 25%, #223657 50%, #182740 75%);
+  background-size: 220% 100%;
+}
+
+html[data-tema='escuro'] .sk-header-curvo {
+  background: linear-gradient(135deg, #0369a1, #0c4a6e);
+}

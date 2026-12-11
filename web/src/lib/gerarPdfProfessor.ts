@@ -31,7 +31,7 @@ async function carregarLogoBase64(): Promise<string | null> {
 }
 
 /**
- * Gera e descarrega um apontamento didáctico profissional em PDF (exclusivo para Professores).
+ * Gera e descarrega um apontamento didáctico profissional em PDF (para Estudantes e Professores).
  * Cabeçalho superior direito: ícone TIC-APRENDE + nome TIC-APRENDE + descrição "Manual Digital de TIC".
  */
 export async function gerarPdfApontamentoProfessor(
@@ -84,7 +84,8 @@ export async function gerarPdfApontamentoProfessor(
     .filter(Boolean)
     .join('  •  ');
   if (linhaMeta1) doc.text(linhaMeta1, margemEsq, 18.5);
-  doc.text(`Professor(a): ${perfil.nome}`, margemEsq, 24);
+  const rotuloAutor = perfil.nivel === 'professor' ? 'Professor(a)' : 'Estudante';
+  doc.text(`${rotuloAutor}: ${perfil.nome}`, margemEsq, 24);
   doc.text(`Escola: ${perfil.escola}  •  ${dataHoje}`, margemEsq, 29.5);
 
   // CAMPO SUPERIOR DIREITO: Ícone TIC-APRENDE + Nome TIC-APRENDE + Descrição

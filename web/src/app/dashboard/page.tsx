@@ -97,18 +97,18 @@ function Painel() {
 
       <Link href={`/estudar/?classe=${perfil.classe ?? 7}`} className="card-continuar">
         <span className="card-continuar__icone">
-          <FontAwesomeIcon icon={ehProfessor ? faFilePdf : faSliders} />
+          <FontAwesomeIcon icon={faFilePdf} />
         </span>
         <div className="card-continuar__textos">
           <strong>
             {ehProfessor
-              ? `Preparar aula e apontamento PDF (${nomeClasse(perfil.classe)})`
-              : `Abrir filtros da ${nomeClasse(perfil.classe)}`}
+              ? `Preparar aula e baixar apontamento PDF (${nomeClasse(perfil.classe)})`
+              : `Estudar e baixar apontamento PDF (${nomeClasse(perfil.classe)})`}
           </strong>
           <small>
             {ehProfessor
-              ? 'Modo Professor activo · Gere apontamentos oficiais em PDF com cabeçalho TIC-APRENDE'
-              : 'Ir directamente às unidades temáticas e subtemas da tua classe'}
+              ? 'Modo Professor · Gere apontamentos oficiais em PDF com cabeçalho TIC-APRENDE'
+              : 'Filtre unidades e subtemas e baixe o apontamento em PDF para estudar offline'}
           </small>
         </div>
         <FontAwesomeIcon icon={faArrowRight} className="card-continuar__seta" />

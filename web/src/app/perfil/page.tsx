@@ -214,11 +214,9 @@ function VerPerfil() {
               {ehProfessor ? 'Professor' : 'Estudante'}
             </span>
             <span className="badge badge--neutro">{nomeClasse(perfil.classe)}</span>
-            {ehProfessor && (
-              <span className="badge badge--suave">
-                <FontAwesomeIcon icon={faFilePdf} /> Exportação PDF activa
-              </span>
-            )}
+            <span className="badge badge--suave">
+              <FontAwesomeIcon icon={faFilePdf} /> Download de PDF activo
+            </span>
           </div>
           <div className="perfil-foto-accoes">
             <button type="button" className="link-inline" onClick={() => inputFotoRef.current?.click()}>
