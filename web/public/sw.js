@@ -5,6 +5,7 @@ const SHELL_BASICO = [
   '/logo-ticaprende.png',
   '/favicon.png',
   '/icons/icon-192.png',
+  '/admin.png',
   '/icons/icon-512.png',
 ];
 
