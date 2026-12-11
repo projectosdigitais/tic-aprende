@@ -87,7 +87,7 @@ function CadernoErros() {
             <article key={item.id} className="card-erro">
               <div className="card-erro__cabeca">
                 <div className="card-estudo__badges">
-                  <span className="badge badge--verde">{item.classe}ª Classe</span>
+                  <span className="badge badge--azul">{item.classe}ª Classe</span>
                   {item.trimestre && <span className="badge badge--neutro">{item.trimestre}</span>}
                 </div>
                 <button

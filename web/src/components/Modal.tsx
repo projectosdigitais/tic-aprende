@@ -9,7 +9,7 @@ interface Props {
   aoFechar: () => void;
   titulo: string;
   children: ReactNode;
-  variante?: 'centro' | 'lado';
+  variante?: 'centro' | 'lado' | 'largo';
 }
 
 export default function Modal({ aberto, aoFechar, titulo, children, variante = 'centro' }: Props) {

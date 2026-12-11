@@ -1,4 +1,4 @@
-name: Publicar Workers (Auth + Conteúdos/D1)
+name: Publicar Workers (Auth + Conteúdos/D1 + Biblioteca/Supabase)
 
 on:
   push:
@@ -92,4 +92,46 @@ jobs:
         run: |
           if [ -n "$SYNC_SECRET" ]; then
             printf '%s' "$SYNC_SECRET" | npx wrangler secret put SYNC_SECRET
+          fi
+
+  deploy-biblioteca:
+    name: Worker 3 — Biblioteca / Supabase
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/biblioteca
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependências (Biblioteca)
+        run: npm install --no-audit --no-fund
+
+      - name: Preencher wrangler.toml (Biblioteca)
+        env:
+          ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET }}
+        run: |
+          BUCKET="${SUPABASE_BUCKET:-biblioteca}"
+          sed -i "s|__ALLOWED_ORIGINS__|${ALLOWED_ORIGINS}|g" wrangler.toml
+          sed -i "s|__FIREBASE_PROJECT_ID__|${FIREBASE_PROJECT_ID}|g" wrangler.toml
+          sed -i "s|__SUPABASE_URL__|${SUPABASE_URL}|g" wrangler.toml
+          sed -i "s|__SUPABASE_BUCKET__|${BUCKET}|g" wrangler.toml
+
+      - name: Publicar Worker tic-aprende-biblioteca
+        run: npx wrangler deploy
+
+      - name: Definir segredo SUPABASE_KEY (quando configurado)
+        env:
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -n "$SUPABASE_KEY" ]; then
+            printf '%s' "$SUPABASE_KEY" | npx wrangler secret put SUPABASE_KEY
           fi

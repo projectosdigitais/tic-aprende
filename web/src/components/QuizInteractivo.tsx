@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
@@ -12,8 +12,11 @@ import {
   faTriangleExclamation,
   faTrophy,
   faSpinner,
+  faChartLine,
+  faCircleCheck,
 } from '@fortawesome/free-solid-svg-icons';
 import { apiAuth, apiConteudos, ErroApi } from '@/lib/api';
+import { calcularNota20, classificarNota20, formatarNota20 } from '@/lib/util';
 import type { PerguntaGerada, ResultadoCorreccao } from '@/lib/tipos';
 
 interface Props {
@@ -30,6 +33,8 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
   const [resultados, setResultados] = useState<Record<string, ResultadoCorreccao>>({});
   const [explicacaoAberta, setExplicacaoAberta] = useState(false);
   const [concluido, setConcluido] = useState(false);
+  const [progressoGuardado, setProgressoGuardado] = useState<'pendente' | 'ok' | 'erro'>('pendente');
+  const salvouRef = useRef(false);
 
   const actual = perguntas[indice];
   const resActual = actual ? resultados[actual.chave] : undefined;
@@ -37,6 +42,30 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
   const respondidas = Object.values(resultados);
   const totalAcertos = respondidas.filter((r) => r.acertou).length;
   const totalErros = respondidas.filter((r) => !r.acertou).length;
+
+  // Guarda automaticamente a pontuação (0–20 e %) no Firestore ao concluir o exercício
+  useEffect(() => {
+    if (!concluido || salvouRef.current || perguntas.length === 0) return;
+    salvouRef.current = true;
+
+    const primeira = perguntas[0];
+    const temasUnicos = Array.from(new Set(perguntas.map((p) => p.tema)));
+    const subtemasUnicos = Array.from(new Set(perguntas.map((p) => p.subtema)));
+
+    apiAuth('/progresso', {
+      metodo: 'POST',
+      corpo: {
+        classe: primeira.classe,
+        trimestre: primeira.trimestre || '',
+        tema: temasUnicos.length === 1 ? temasUnicos[0] : `${temasUnicos[0]} (+${temasUnicos.length - 1})`,
+        subtema: subtemasUnicos.length === 1 ? subtemasUnicos[0] : `${subtemasUnicos.length} subtemas do programa`,
+        acertos: totalAcertos,
+        total,
+      },
+    })
+      .then(() => setProgressoGuardado('ok'))
+      .catch(() => setProgressoGuardado('erro'));
+  }, [concluido, perguntas, totalAcertos, total]);
 
   async function verificarAgora() {
     if (!actual || !escolha || aVerificar) return;
@@ -54,7 +83,7 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
       });
       setResultados((prev) => ({ ...prev, [actual.chave]: res }));
 
-      // Se o aluno errou, guarda automaticamente em "Meus Erros" (Worker Auth → Firestore)
+      // Se o utilizador errou, guarda automaticamente em "Meus Erros" (Worker Auth → Firestore)
       if (!res.acertou) {
         apiAuth('/meus-erros', {
           metodo: 'POST',
@@ -72,7 +101,7 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
         }).catch(() => undefined);
       }
     } catch (e) {
-      setErroReq(e instanceof ErroApi ? e.message : 'Não foi possível verificar a resposta.');
+      setErroReq(e instanceof ErroApi ? e.message : 'Não foi possível verificar a resposta. Tente novamente.');
     } finally {
       setAVerificar(false);
     }
@@ -91,37 +120,60 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
 
   if (concluido) {
     const pct = total > 0 ? Math.round((totalAcertos / total) * 100) : 0;
+    const nota20 = calcularNota20(totalAcertos, total);
+    const classificacao = classificarNota20(nota20);
+
     return (
       <section className="quiz-resumo">
         <div className="quiz-resumo__hero">
           <div className="anel-nota" style={{ ['--pct' as string]: `${pct}%` }}>
-            <span>{pct}%</span>
+            <div className="anel-nota__centro">
+              <strong>{formatarNota20(nota20)}</strong>
+              <small>/ 20 val.</small>
+            </div>
           </div>
+
           <div className="quiz-resumo__meta">
-            <span className="badge badge--verde">
-              <FontAwesomeIcon icon={faTrophy} /> Exercício concluído
-            </span>
+            <div className="quiz-resumo__badges">
+              <span className="badge badge--azul">
+                <FontAwesomeIcon icon={faTrophy} /> {classificacao.rotulo}
+              </span>
+              <span className="badge badge--neutro">{pct}% de acerto</span>
+            </div>
             <h2>
-              {pct >= 80 ? 'Excelente desempenho!' : pct >= 50 ? 'Bom trabalho, continua a praticar!' : 'Continua a rever os pontos em falta!'}
+              {nota20 >= 16
+                ? 'Excelente desempenho!'
+                : nota20 >= 10
+                  ? 'Bom progresso, continua a praticar!'
+                  : 'Continua a rever os conteúdos para subir a nota!'}
             </h2>
             <p>
-              Acertaste <strong>{totalAcertos}</strong> de <strong>{total}</strong> perguntas.
-              {totalErros > 0 && ' As perguntas que erraste foram guardadas automaticamente em Meus Erros para reveres quando quiseres.'}
+              Obtiveste <strong>{formatarNota20(nota20)} / 20 valores</strong> (<strong>{pct}%</strong>) —{' '}
+              <strong>{totalAcertos}</strong> certas em <strong>{total}</strong> questões oficiais.
+              {totalErros > 0 && ' As questões que erraste foram guardadas em Meus Erros para revisão.'}
             </p>
+            {progressoGuardado === 'ok' && (
+              <span className="nota-guardada">
+                <FontAwesomeIcon icon={faCircleCheck} /> Pontuação guardada no teu Progresso
+              </span>
+            )}
           </div>
         </div>
 
         <div className="quiz-resumo__accoes">
-          <button type="button" className="btn btn--primario" onClick={aoReiniciar}>
-            <FontAwesomeIcon icon={faRotateRight} /> Gerar novo teste aleatório
+          <button type="button" className="btn btn--primario btn--sm" onClick={aoReiniciar}>
+            <FontAwesomeIcon icon={faRotateRight} /> Novo exercício
           </button>
+          <Link href="/progresso/" className="btn btn--contorno btn--sm">
+            <FontAwesomeIcon icon={faChartLine} /> Ver Progresso
+          </Link>
           {totalErros > 0 && (
-            <Link href="/meus-erros/" className="btn btn--alerta">
-              <FontAwesomeIcon icon={faTriangleExclamation} /> Ver os meus erros ({totalErros})
+            <Link href="/meus-erros/" className="btn btn--alerta btn--sm">
+              <FontAwesomeIcon icon={faTriangleExclamation} /> Meus Erros ({totalErros})
             </Link>
           )}
           {aoFechar && (
-            <button type="button" className="btn btn--contorno" onClick={aoFechar}>
+            <button type="button" className="btn btn--fantasma btn--sm" onClick={aoFechar}>
               Voltar aos conteúdos
             </button>
           )}
@@ -137,7 +189,7 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
       <div className="quiz-topo">
         <div className="quiz-topo__info">
           <span className="badge badge--neutro">
-            Pergunta {indice + 1} de {total}
+            Questão {indice + 1} de {total}
           </span>
           <span className="badge badge--suave">
             {actual.tipo === 'vf' ? 'Verdadeiro ou Falso' : 'Múltipla escolha'}
@@ -242,11 +294,11 @@ export default function QuizInteractivo({ perguntas, aoReiniciar, aoFechar }: Pr
           <button type="button" className="btn btn--primario btn--bloco" onClick={avancar}>
             {indice + 1 < total ? (
               <>
-                Próxima pergunta <FontAwesomeIcon icon={faArrowRight} />
+                Próxima questão <FontAwesomeIcon icon={faArrowRight} />
               </>
             ) : (
               <>
-                Ver resultado final <FontAwesomeIcon icon={faTrophy} />
+                Ver nota final (0–20) <FontAwesomeIcon icon={faTrophy} />
               </>
             )}
           </button>

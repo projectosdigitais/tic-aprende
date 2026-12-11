@@ -72,6 +72,18 @@ export const esquemaErroEstudo = z
   })
   .strict();
 
+export const esquemaProgresso = z
+  .object({
+    classe,
+    trimestre: z.string().max(80).transform(limpar).pipe(z.string().max(40)).optional().default(''),
+    tema: texto(2, 220, 'Tema'),
+    subtema: z.string().max(480).transform(limpar).pipe(z.string().max(240)).optional().default(''),
+    acertos: z.coerce.number().int().min(0).max(50),
+    total: z.coerce.number().int().min(1).max(50),
+  })
+  .strict()
+  .refine((d) => d.acertos <= d.total, { message: 'Os acertos não podem exceder o total de perguntas.' });
+
 export function errosPorCampo(erro: z.ZodError): Record<string, string> {
   const campos: Record<string, string> = {};
   for (const issue of erro.issues) {

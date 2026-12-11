@@ -8,9 +8,8 @@ import {
   faPenToSquare,
   faTriangleExclamation,
   faArrowRight,
-  faGraduationCap,
-  faChalkboardUser,
   faSliders,
+  faFilePdf,
 } from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
 import AppShell from '@/components/AppShell';
@@ -38,21 +37,15 @@ function Painel() {
 
   return (
     <AppShell modoDashboard>
+      {/* Saudação limpa numa única linha de tamanho uniforme */}
       <section className="dash-saudacao">
-        <span className="dash-saudacao__dia">{cumprimento},</span>
-        <h2>{primeiroNome(perfil.nome)}</h2>
-        <div className="dash-saudacao__chips">
-          <span className="badge badge--verde">
-            <FontAwesomeIcon icon={ehProfessor ? faChalkboardUser : faGraduationCap} />{' '}
-            {ehProfessor ? 'Professor' : 'Estudante'}
-          </span>
-          <span className="badge badge--neutro">{nomeClasse(perfil.classe)}</span>
-          <span className="badge badge--suave">{perfil.escola}</span>
-        </div>
+        <h2 className="dash-saudacao__linha">
+          {cumprimento}, {primeiroNome(perfil.nome)}
+        </h2>
       </section>
 
       <section className="dash-accoes">
-        {/* Botão principal: Estudar conteúdo → Seleccione a Classe (7ª–12ª) */}
+        {/* Botão principal: Estudar conteúdo com efeito clicável subtil */}
         <button type="button" className="card-estudar" onClick={() => setModalClasses(true)}>
           <div className="card-estudar__esq">
             <span className="card-estudar__icone">
@@ -63,12 +56,12 @@ function Painel() {
               <p>Seleccione a classe (7ª à 12ª), filtre unidades, temas e subtemas</p>
             </div>
           </div>
-          <span className="card-estudar__seta">
+          <span className="card-estudar__seta" aria-hidden>
             <FontAwesomeIcon icon={faArrowRight} />
           </span>
         </button>
 
-        {/* Dois botões modernos lado a lado: Iniciar exercícios | Meus Erros */}
+        {/* Dois botões lado a lado: Iniciar exercícios | Meus Erros */}
         <div className="dash-dupla">
           <Link href={`/exercicios/?classe=${perfil.classe ?? 7}`} className="card-atalho card-atalho--exercicios">
             <div className="card-atalho__topo">
@@ -78,7 +71,7 @@ function Painel() {
               <FontAwesomeIcon icon={faArrowRight} className="card-atalho__seta" />
             </div>
             <strong>Iniciar exercícios</strong>
-            <small>Testes aleatórios com correcção na hora</small>
+            <small>Questões oficiais do programa com nota 0–20</small>
           </Link>
 
           <Link href="/meus-erros/" className="card-atalho card-atalho--erros">
@@ -104,11 +97,19 @@ function Painel() {
 
       <Link href={`/estudar/?classe=${perfil.classe ?? 7}`} className="card-continuar">
         <span className="card-continuar__icone">
-          <FontAwesomeIcon icon={faSliders} />
+          <FontAwesomeIcon icon={ehProfessor ? faFilePdf : faSliders} />
         </span>
         <div className="card-continuar__textos">
-          <strong>Abrir filtros da {nomeClasse(perfil.classe)}</strong>
-          <small>Ir directamente às unidades temáticas e subtemas da tua classe</small>
+          <strong>
+            {ehProfessor
+              ? `Preparar aula e apontamento PDF (${nomeClasse(perfil.classe)})`
+              : `Abrir filtros da ${nomeClasse(perfil.classe)}`}
+          </strong>
+          <small>
+            {ehProfessor
+              ? 'Modo Professor activo · Gere apontamentos oficiais em PDF com cabeçalho TIC-APRENDE'
+              : 'Ir directamente às unidades temáticas e subtemas da tua classe'}
+          </small>
         </div>
         <FontAwesomeIcon icon={faArrowRight} className="card-continuar__seta" />
       </Link>

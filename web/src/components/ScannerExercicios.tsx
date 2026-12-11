@@ -5,17 +5,17 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMicrochip } from '@fortawesome/free-solid-svg-icons';
 
 const FASES = [
-  'A analisar os subtemas seleccionados…',
-  'A rastrear o banco de perguntas no D1…',
-  'A sortear questões aleatórias equilibradas…',
-  'A preparar o teu teste interactivo…',
+  'A analisar os conteúdos curriculares seleccionados…',
+  'A consultar o banco oficial de questões de TIC…',
+  'A seleccionar perguntas alinhadas ao programa…',
+  'A preparar o teu exercício interactivo…',
 ];
 
 export default function ScannerExercicios({ quantidade }: { quantidade: number }) {
   const [fase, setFase] = useState(0);
 
   useEffect(() => {
-    const id = setInterval(() => setFase((f) => (f + 1) % FASES.length), 650);
+    const id = setInterval(() => setFase((f) => (f + 1) % FASES.length), 620);
     return () => clearInterval(id);
   }, []);
 
@@ -35,7 +35,9 @@ export default function ScannerExercicios({ quantidade }: { quantidade: number }
             <FontAwesomeIcon icon={faMicrochip} />
           </div>
         </div>
-        <h3>A gerar {quantidade} {quantidade === 1 ? 'pergunta' : 'perguntas'}</h3>
+        <h3>
+          A preparar {quantidade} {quantidade === 1 ? 'questão oficial' : 'questões oficiais'}
+        </h3>
         <p className="scanner-fase">{FASES[fase]}</p>
       </div>
     </div>

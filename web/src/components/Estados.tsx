@@ -3,28 +3,38 @@
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faRotateRight, faTriangleExclamation, faFolderOpen } from '@fortawesome/free-solid-svg-icons';
 
-export function Skeleton({ largura = '100%', altura = '18px', raio = '10px', classe = '' }: { largura?: string; altura?: string; raio?: string; classe?: string }) {
+export function Skeleton({
+  largura = '100%',
+  altura = '16px',
+  raio = '10px',
+  classe = '',
+}: {
+  largura?: string;
+  altura?: string;
+  raio?: string;
+  classe?: string;
+}) {
   return <span className={`skeleton ${classe}`} style={{ width: largura, height: altura, borderRadius: raio }} aria-hidden />;
 }
 
 export function SkeletonPainel() {
   return (
     <div className="sk-wrap" aria-busy="true" aria-label="A carregar">
-      <div className="sk-cabeca">
-        <Skeleton largura="42px" altura="42px" raio="12px" />
-        <Skeleton largura="160px" altura="24px" />
-        <Skeleton largura="110px" altura="40px" raio="12px" />
+      <div className="sk-header-curvo">
+        <div className="sk-cabeca">
+          <Skeleton largura="38px" altura="38px" raio="11px" classe="skeleton--claro" />
+          <Skeleton largura="140px" altura="20px" classe="skeleton--claro" />
+          <Skeleton largura="94px" altura="34px" raio="10px" classe="skeleton--claro" />
+        </div>
       </div>
-      <Skeleton largura="180px" altura="14px" />
-      <div className="sk-bloco">
-        <Skeleton largura="120px" altura="16px" />
-        <Skeleton largura="260px" altura="34px" />
-        <Skeleton largura="220px" altura="16px" />
-      </div>
-      <Skeleton largura="100%" altura="118px" raio="20px" />
-      <div className="sk-dupla">
-        <Skeleton largura="100%" altura="130px" raio="18px" />
-        <Skeleton largura="100%" altura="130px" raio="18px" />
+      <div className="sk-corpo">
+        <Skeleton largura="62%" altura="26px" />
+        <Skeleton largura="100%" altura="94px" raio="18px" />
+        <div className="sk-dupla">
+          <Skeleton largura="100%" altura="110px" raio="16px" />
+          <Skeleton largura="100%" altura="110px" raio="16px" />
+        </div>
+        <Skeleton largura="100%" altura="58px" raio="14px" />
       </div>
     </div>
   );
@@ -32,12 +42,12 @@ export function SkeletonPainel() {
 
 export function SkeletonLista({ quantidade = 3 }: { quantidade?: number }) {
   return (
-    <div className="sk-lista" aria-busy="true">
+    <div className="sk-lista" aria-busy="true" aria-label="A carregar lista">
       {Array.from({ length: quantidade }).map((_, i) => (
         <div key={i} className="sk-card">
-          <Skeleton largura="38%" altura="14px" />
-          <Skeleton largura="85%" altura="20px" />
-          <Skeleton largura="68%" altura="14px" />
+          <Skeleton largura="42%" altura="13px" />
+          <Skeleton largura="88%" altura="18px" />
+          <Skeleton largura="65%" altura="13px" />
         </div>
       ))}
     </div>

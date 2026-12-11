@@ -1,13 +1,10 @@
 import Link from 'next/link';
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faGraduationCap } from '@fortawesome/free-solid-svg-icons';
 
-export default function Logo({ href = '/' }: { href?: string }) {
+export default function Logo({ href = '/', claro = false }: { href?: string; claro?: boolean }) {
   return (
-    <Link href={href} className="logo" aria-label="TIC-APRENDE — início">
-      <span className="logo__marca" aria-hidden>
-        <FontAwesomeIcon icon={faGraduationCap} />
-      </span>
+    <Link href={href} className={`logo${claro ? ' logo--claro' : ''}`} aria-label="TIC-APRENDE — início">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/logo-ticaprende.png" alt="" className="logo__img" width={36} height={36} />
       <span className="logo__texto">
         TIC<span>-</span>APRENDE
       </span>

@@ -2,6 +2,7 @@ import { obterAuth } from './firebase';
 
 const AUTH_BASE = (process.env.NEXT_PUBLIC_AUTH_API_URL || '').replace(/\/+$/, '');
 const CONTEUDOS_BASE = (process.env.NEXT_PUBLIC_CONTEUDOS_API_URL || '').replace(/\/+$/, '');
+const BIBLIOTECA_BASE = (process.env.NEXT_PUBLIC_BIBLIOTECA_API_URL || '').replace(/\/+$/, '');
 
 export class ErroApi extends Error {
   estado: number;
@@ -20,14 +21,21 @@ type Opcoes = {
   sinal?: AbortSignal;
 };
 
+async function obterTokenSeguro(): Promise<string> {
+  const u = obterAuth().currentUser;
+  if (!u) throw new ErroApi(401, 'A sua sessão expirou. Por favor, entre novamente.');
+  return u.getIdToken();
+}
+
 async function chamar<T>(base: string, caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  if (!base) {
+    throw new ErroApi(503, 'Serviço temporariamente indisponível. Tente novamente dentro de instantes.');
+  }
   const cabecalhos: Record<string, string> = { Accept: 'application/json' };
   if (opcoes.corpo !== undefined) cabecalhos['Content-Type'] = 'application/json';
 
   if (opcoes.autenticado !== false) {
-    const u = obterAuth().currentUser;
-    if (!u) throw new ErroApi(401, 'Sessão expirada. Entre novamente.');
-    cabecalhos.Authorization = `Bearer ${await u.getIdToken()}`;
+    cabecalhos.Authorization = `Bearer ${await obterTokenSeguro()}`;
   }
 
   let resposta: Response;
@@ -42,7 +50,7 @@ async function chamar<T>(base: string, caminho: string, opcoes: Opcoes = {}): Pr
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ErroApi(0, 'Sem ligação ao servidor. Verifique a sua internet.');
+    throw new ErroApi(0, 'Sem ligação ao servidor. Verifique a sua ligação à internet e tente novamente.');
   }
 
   const dados = (await resposta.json().catch(() => ({}))) as {
@@ -50,17 +58,52 @@ async function chamar<T>(base: string, caminho: string, opcoes: Opcoes = {}): Pr
     campos?: Record<string, string>;
   };
   if (!resposta.ok) {
-    throw new ErroApi(resposta.status, dados.erro ?? 'Ocorreu um erro inesperado.', dados.campos);
+    throw new ErroApi(resposta.status, dados.erro ?? 'Não foi possível concluir o pedido. Tente novamente.', dados.campos);
   }
   return dados as T;
 }
 
-/** Worker 1 — Firebase (Perfis e Meus Erros). */
+/** Worker 1 — Firebase (Perfis, Meus Erros e Progresso 0–20). */
 export function apiAuth<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
   return chamar<T>(AUTH_BASE, caminho, opcoes);
 }
 
-/** Worker 2 — Cloudflare D1 (Filtros em cascata, Conteúdos, Exercícios e Livros). */
+/** Worker 2 — Cloudflare D1 (Filtros em cascata, Conteúdos e Exercícios curriculares). */
 export function apiConteudos<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
   return chamar<T>(CONTEUDOS_BASE, caminho, opcoes);
+}
+
+/** Worker 3 — Supabase (Biblioteca Digital de Manuais e Programas em PDF). */
+export function apiBiblioteca<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  return chamar<T>(BIBLIOTECA_BASE, caminho, opcoes);
+}
+
+/** Obtém o PDF autenticado em Blob a partir do Worker da Biblioteca (para capa página 1, pré-visualização ou download). */
+export async function obterPdfBiblioteca(
+  caminho: string,
+  modo: 'ver' | 'baixar' = 'ver',
+  sinal?: AbortSignal
+): Promise<Blob> {
+  if (!BIBLIOTECA_BASE) {
+    throw new ErroApi(503, 'Serviço da Biblioteca temporariamente indisponível.');
+  }
+  const token = await obterTokenSeguro();
+  const qs = new URLSearchParams({ caminho, modo });
+  let resp: Response;
+  try {
+    resp = await fetch(`${BIBLIOTECA_BASE}/v1/livros/ficheiro?${qs.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'omit',
+      signal: sinal,
+    });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    throw new ErroApi(0, 'Não foi possível transferir o PDF. Verifique a sua internet.');
+  }
+  if (!resp.ok) {
+    const j = (await resp.json().catch(() => ({}))) as { erro?: string };
+    throw new ErroApi(resp.status, j.erro ?? 'Não foi possível abrir o ficheiro PDF.');
+  }
+  return resp.blob();
 }

@@ -225,8 +225,51 @@ v1.post('/estudar', exigirAutenticacao, async (c) => {
 });
 
 // =====================================================================
-// GERADOR ALEATÓRIO DE EXERCÍCIOS + CORRECÇÃO EM TEMPO REAL
+// CONTAGEM EXACTA E GERADOR CURRICULAR DE EXERCÍCIOS + CORRECÇÃO
 // =====================================================================
+const esquemaContagemExercicios = z
+  .object({
+    classe: z.coerce.number().int().min(7).max(12),
+    subtemaIds: z.array(z.number().int().positive()).max(60).optional(),
+    unidades: z.array(z.number().int().min(1).max(20)).max(20).optional(),
+    temas: z.array(z.string().trim().min(1).max(240)).max(50).optional(),
+  })
+  .strict();
+
+v1.post('/exercicios/contagem', exigirAutenticacao, async (c) => {
+  const parsed = esquemaContagemExercicios.safeParse(await lerJson(c.req));
+  if (!parsed.success) return c.json({ erro: 'Parâmetros de filtragem inválidos.' }, 400);
+
+  const { classe, subtemaIds = [], unidades = [], temas = [] } = parsed.data;
+  const tabela = tabelaDaClasse(classe)!;
+
+  const condicoes: string[] = [];
+  const params: unknown[] = [];
+
+  if (subtemaIds.length > 0) {
+    condicoes.push(`id IN (${subtemaIds.map(() => '?').join(',')})`);
+    params.push(...subtemaIds);
+  } else {
+    if (unidades.length > 0) {
+      condicoes.push(`numero_unidade_tematica IN (${unidades.map(() => '?').join(',')})`);
+      params.push(...unidades);
+    }
+    if (temas.length > 0) {
+      condicoes.push(`tema IN (${temas.map(() => '?').join(',')})`);
+      params.push(...temas);
+    }
+  }
+
+  const where = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : '';
+  const { results } = await c.env.DB.prepare(`SELECT * FROM ${tabela} ${where} ORDER BY ordem, id`)
+    .bind(...params)
+    .all<LinhaClasse>();
+
+  const totalDisponivel = results.reduce((acc, r) => acc + extrairPerguntas(r).length, 0);
+  c.header('Cache-Control', 'private, max-age=60');
+  return c.json({ classe, totalSubtemas: results.length, totalDisponivel });
+});
+
 const esquemaGerarExercicio = z
   .object({
     classe: z.coerce.number().int().min(7).max(12),

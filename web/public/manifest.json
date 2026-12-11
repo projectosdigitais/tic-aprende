@@ -1,0 +1,59 @@
+{
+  "id": "/",
+  "name": "TIC-APRENDE",
+  "short_name": "TIC-APRENDE",
+  "description": "Manual Digital de TIC para estudantes e professores da 7ª à 12ª Classe, fiel ao Programa Oficial INDE/MEC.",
+  "lang": "pt",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "theme_color": "#0284C7",
+  "background_color": "#F0F9FF",
+  "categories": ["education", "books", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Estudar Conteúdo",
+      "short_name": "Estudar",
+      "description": "Filtrar conteúdos de TIC por classe, unidade e subtema",
+      "url": "/estudar/",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Iniciar Exercícios",
+      "short_name": "Exercícios",
+      "description": "Praticar questões oficiais do programa curricular",
+      "url": "/exercicios/",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Meu Progresso",
+      "short_name": "Progresso",
+      "description": "Consultar notas de 0 a 20 valores e evolução",
+      "url": "/progresso/",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

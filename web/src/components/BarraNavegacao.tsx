@@ -3,10 +3,11 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faHouse, faBookBookmark, faUser } from '@fortawesome/free-solid-svg-icons';
+import { faHouse, faChartLine, faBookBookmark, faUser } from '@fortawesome/free-solid-svg-icons';
 
 const ITENS = [
   { href: '/dashboard/', rotulo: 'Home', icone: faHouse },
+  { href: '/progresso/', rotulo: 'Progresso', icone: faChartLine },
   { href: '/biblioteca/', rotulo: 'Biblioteca', icone: faBookBookmark },
   { href: '/perfil/', rotulo: 'Perfil', icone: faUser },
 ];
@@ -25,7 +26,9 @@ export default function BarraNavegacao() {
             className={`nav-inferior__item${activo ? ' activo' : ''}`}
             aria-current={activo ? 'page' : undefined}
           >
-            <FontAwesomeIcon icon={item.icone} className="nav-inferior__icone" />
+            <span className="nav-inferior__pilula">
+              <FontAwesomeIcon icon={item.icone} className="nav-inferior__icone" />
+            </span>
             <span>{item.rotulo}</span>
           </Link>
         );

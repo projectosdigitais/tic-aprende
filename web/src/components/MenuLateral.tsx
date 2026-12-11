@@ -1,6 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faCircleInfo,
@@ -9,28 +10,39 @@ import {
   faChevronRight,
   faRightFromBracket,
   faHeadset,
+  faBookOpen,
+  faPenToSquare,
+  faTriangleExclamation,
+  faChartLine,
 } from '@fortawesome/free-solid-svg-icons';
 import Modal from './Modal';
+import AvatarUtilizador from './AvatarUtilizador';
 import { useAuth } from '@/context/AuthContext';
 import { nomeClasse } from '@/lib/util';
-import type { SlugInfo } from '@/data/site';
 
 interface Props {
   aberto: boolean;
   aoFechar: () => void;
-  aoAbrirInfo: (slug: SlugInfo) => void;
   aoAbrirContactos?: () => void;
 }
 
-const ITENS = [
-  { slug: 'sobre' as SlugInfo, rotulo: 'Sobre o TIC-APRENDE', detalhe: 'Missão e objectivo do projecto', icone: faCircleInfo },
-  { slug: 'termos' as SlugInfo, rotulo: 'Termos de Uso e Privacidade', detalhe: 'Regras de utilização e segurança', icone: faFileContract },
-  { slug: 'doar' as SlugInfo, rotulo: 'Doar / Apoiar', detalhe: 'Ajude a manter a educação gratuita', icone: faHeart },
+const LINKS_ESTUDO = [
+  { href: '/estudar/', rotulo: 'Estudar conteúdo', icone: faBookOpen },
+  { href: '/exercicios/', rotulo: 'Iniciar exercícios', icone: faPenToSquare },
+  { href: '/progresso/', rotulo: 'Meu Progresso', icone: faChartLine },
+  { href: '/meus-erros/', rotulo: 'Meus Erros', icone: faTriangleExclamation },
 ];
 
-export default function MenuLateral({ aberto, aoFechar, aoAbrirInfo, aoAbrirContactos }: Props) {
+const LINKS_INSTITUCIONAIS = [
+  { href: '/sobre/', rotulo: 'Sobre o TIC-APRENDE', icone: faCircleInfo },
+  { href: '/termos/', rotulo: 'Termos e Privacidade', icone: faFileContract },
+  { href: '/doar/', rotulo: 'Apoiar / Doar', icone: faHeart },
+];
+
+export default function MenuLateral({ aberto, aoFechar, aoAbrirContactos }: Props) {
   const router = useRouter();
-  const { perfil, sair } = useAuth();
+  const caminho = (usePathname() || '/').replace(/\/+$/, '') + '/';
+  const { utilizador, perfil, sair } = useAuth();
 
   async function terminar() {
     aoFechar();
@@ -41,38 +53,55 @@ export default function MenuLateral({ aberto, aoFechar, aoAbrirInfo, aoAbrirCont
   return (
     <Modal aberto={aberto} aoFechar={aoFechar} titulo="Menu" variante="lado">
       {perfil && (
-        <div className="drawer-perfil">
-          <span className="avatar avatar--sm">{perfil.nome.trim().charAt(0).toUpperCase()}</span>
+        <Link href="/perfil/" className="drawer-perfil" onClick={aoFechar}>
+          <AvatarUtilizador uid={utilizador?.uid} nome={perfil.nome} tamanho="sm" />
           <div className="drawer-perfil__info">
             <strong>{perfil.nome}</strong>
             <small>
               {perfil.nivel === 'professor' ? 'Professor' : 'Estudante'} · {nomeClasse(perfil.classe)}
             </small>
           </div>
-        </div>
+          <FontAwesomeIcon icon={faChevronRight} className="menu-item__seta" />
+        </Link>
       )}
 
-      <nav aria-label="Menu institucional">
+      <nav aria-label="Atalhos rápidos" className="drawer-seccao">
+        <span className="drawer-rotulo">Aprendizagem</span>
         <ul className="menu-lista">
-          {ITENS.map((i) => (
-            <li key={i.slug}>
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  aoFechar();
-                  aoAbrirInfo(i.slug);
-                }}
+          {LINKS_ESTUDO.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className={`menu-item${caminho.startsWith(item.href) ? ' activo' : ''}`}
+                onClick={aoFechar}
               >
                 <span className="menu-item__icone">
-                  <FontAwesomeIcon icon={i.icone} />
+                  <FontAwesomeIcon icon={item.icone} />
                 </span>
-                <span className="menu-item__textos">
-                  <strong>{i.rotulo}</strong>
-                  <small>{i.detalhe}</small>
-                </span>
+                <span className="menu-item__label">{item.rotulo}</span>
                 <FontAwesomeIcon icon={faChevronRight} className="menu-item__seta" />
-              </button>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <nav aria-label="Menu institucional" className="drawer-seccao">
+        <span className="drawer-rotulo">Plataforma</span>
+        <ul className="menu-lista">
+          {LINKS_INSTITUCIONAIS.map((item) => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                className={`menu-item${caminho.startsWith(item.href) ? ' activo' : ''}`}
+                onClick={aoFechar}
+              >
+                <span className="menu-item__icone">
+                  <FontAwesomeIcon icon={item.icone} />
+                </span>
+                <span className="menu-item__label">{item.rotulo}</span>
+                <FontAwesomeIcon icon={faChevronRight} className="menu-item__seta" />
+              </Link>
             </li>
           ))}
 
@@ -89,10 +118,7 @@ export default function MenuLateral({ aberto, aoFechar, aoAbrirInfo, aoAbrirCont
                 <span className="menu-item__icone">
                   <FontAwesomeIcon icon={faHeadset} />
                 </span>
-                <span className="menu-item__textos">
-                  <strong>Contactos</strong>
-                  <small>WhatsApp, Email e SMS</small>
-                </span>
+                <span className="menu-item__label">Contactos e Suporte</span>
                 <FontAwesomeIcon icon={faChevronRight} className="menu-item__seta" />
               </button>
             </li>
@@ -102,7 +128,7 @@ export default function MenuLateral({ aberto, aoFechar, aoAbrirInfo, aoAbrirCont
 
       <div className="drawer-rodape">
         {perfil && (
-          <button type="button" className="btn btn--fantasma-perigo btn--bloco" onClick={terminar}>
+          <button type="button" className="btn btn--fantasma-perigo btn--sm btn--bloco" onClick={terminar}>
             <FontAwesomeIcon icon={faRightFromBracket} /> Terminar sessão
           </button>
         )}

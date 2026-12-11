@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /sobre/
+Allow: /termos/
+Disallow: /dashboard/
+Disallow: /estudar/
+Disallow: /exercicios/
+Disallow: /progresso/
+Disallow: /meus-erros/
+Disallow: /biblioteca/
+Disallow: /perfil/
+Disallow: /doar/
+
+Sitemap: https://ticaprende.web.app/sitemap.xml

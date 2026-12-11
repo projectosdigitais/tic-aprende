@@ -91,12 +91,51 @@ export interface ErroGuardado {
   actualizadoEm?: string;
 }
 
+export interface RegistoProgresso {
+  id: string;
+  classe: number;
+  trimestre: string;
+  tema: string;
+  subtema: string;
+  acertos: number;
+  total: number;
+  percentagem: number;
+  nota20: number;
+  criadoEm: string;
+}
+
+export interface ResumoProgresso {
+  totalSessoes: number;
+  totalPerguntas: number;
+  totalAcertos: number;
+  mediaPercentagem: number;
+  mediaNota20: number;
+  melhorNota20: number;
+}
+
+export interface ProgressoPorClasse {
+  classe: number;
+  sessoes: number;
+  acertos: number;
+  total: number;
+  percentagem: number;
+  nota20: number;
+}
+
+export interface RespostaProgresso {
+  resumo: ResumoProgresso;
+  porClasse: ProgressoPorClasse[];
+  historico: RegistoProgresso[];
+}
+
 export interface Livro {
-  id: number;
+  id: string;
   classe: number | null;
   titulo: string;
+  categoria: 'manual' | 'programa' | 'guia';
   autor: string;
   descricao: string;
-  capa_url: string | null;
-  ficheiro_url: string | null;
+  caminho: string | null;
+  tamanho_kb: number | null;
+  disponivel: boolean;
 }

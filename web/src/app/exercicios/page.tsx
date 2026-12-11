@@ -3,12 +3,12 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faBolt, faCheckSquare, faSquare, faSliders } from '@fortawesome/free-solid-svg-icons';
+import { faBolt, faSliders, faCheck, faRotate } from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
 import AppShell from '@/components/AppShell';
 import ScannerExercicios from '@/components/ScannerExercicios';
 import QuizInteractivo from '@/components/QuizInteractivo';
-import { Aviso, SkeletonLista, Vazio } from '@/components/Estados';
+import { Aviso, Skeleton, SkeletonLista, Vazio } from '@/components/Estados';
 import { useAuth } from '@/context/AuthContext';
 import { apiConteudos, ErroApi } from '@/lib/api';
 import { CLASSES } from '@/lib/util';
@@ -17,13 +17,21 @@ import type { PerguntaGerada, TemaFiltro, UnidadeFiltro } from '@/lib/tipos';
 function GeradorExercicios() {
   const { perfil } = useAuth();
   const qClasse = Number(useSearchParams().get('classe'));
-  const [classe, setClasse] = useState<number>(
-    CLASSES.includes(qClasse as (typeof CLASSES)[number]) ? qClasse : (perfil?.classe ?? 7)
-  );
+  const classeInicial = CLASSES.includes(qClasse as (typeof CLASSES)[number]) ? qClasse : (perfil?.classe ?? 7);
+
+  const [classe, setClasse] = useState<number>(classeInicial);
+  const [classeExpandida, setClasseExpandida] = useState(false);
+
   const [unidades, setUnidades] = useState<UnidadeFiltro[]>([]);
-  const [unidadesSel, setUnidadesSel] = useState<number[]>([]);
+  const [unidadeSel, setUnidadeSel] = useState<number | null>(null);
+  const [unidadesExpandidas, setUnidadesExpandidas] = useState(true);
+
   const [temas, setTemas] = useState<TemaFiltro[]>([]);
-  const [temasSel, setTemasSel] = useState<string[]>([]);
+  const [temaSel, setTemaSel] = useState<string | null>(null);
+  const [temasExpandidos, setTemasExpandidos] = useState(true);
+
+  const [totalDisponivel, setTotalDisponivel] = useState<number>(0);
+  const [aContar, setAContar] = useState<boolean>(true);
   const [quantidade, setQuantidade] = useState<number>(5);
 
   const [carregando, setCarregando] = useState(true);
@@ -31,44 +39,85 @@ function GeradorExercicios() {
   const [erro, setErro] = useState<string | null>(null);
   const [quiz, setQuiz] = useState<PerguntaGerada[] | null>(null);
 
+  // 1) Carrega Unidades da classe escolhida
   useEffect(() => {
     const ctrl = new AbortController();
     setCarregando(true);
     setErro(null);
-    setUnidadesSel([]);
+    setUnidadeSel(null);
+    setUnidadesExpandidas(true);
     setTemas([]);
-    setTemasSel([]);
+    setTemaSel(null);
+    setTemasExpandidos(true);
     setQuiz(null);
     apiConteudos<{ unidades: UnidadeFiltro[] }>(`/filtros/unidades?classe=${classe}`, { sinal: ctrl.signal })
       .then((r) => setUnidades(r.unidades))
       .catch((e) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
-        setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar unidades.');
+        setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar unidades temáticas.');
       })
       .finally(() => !ctrl.signal.aborted && setCarregando(false));
     return () => ctrl.abort();
   }, [classe]);
 
+  // 2) Carrega Temas quando uma Unidade é escolhida
   useEffect(() => {
-    if (unidadesSel.length === 0) {
+    if (unidadeSel === null) {
       setTemas([]);
-      setTemasSel([]);
+      setTemaSel(null);
       return;
     }
     const ctrl = new AbortController();
-    setTemasSel([]);
-    apiConteudos<{ temas: TemaFiltro[] }>(`/filtros/temas?classe=${classe}&unidades=${unidadesSel.join(',')}`, {
+    setTemaSel(null);
+    setTemasExpandidos(true);
+    apiConteudos<{ temas: TemaFiltro[] }>(`/filtros/temas?classe=${classe}&unidades=${unidadeSel}`, {
       sinal: ctrl.signal,
     })
       .then((r) => setTemas(r.temas))
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [classe, unidadesSel]);
+  }, [classe, unidadeSel]);
 
-  const toggleU = (n: number) => setUnidadesSel((p) => (p.includes(n) ? p.filter((x) => x !== n) : [...p, n]));
-  const toggleT = (t: string) => setTemasSel((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]));
+  // 3) Consulta a contagem EXACTA de questões disponíveis para os filtros actuais
+  useEffect(() => {
+    const ctrl = new AbortController();
+    setAContar(true);
+    apiConteudos<{ totalDisponivel: number }>('/exercicios/contagem', {
+      metodo: 'POST',
+      corpo: {
+        classe,
+        unidades: unidadeSel !== null ? [unidadeSel] : undefined,
+        temas: temaSel ? [temaSel] : undefined,
+      },
+      sinal: ctrl.signal,
+    })
+      .then((r) => {
+        const disp = r.totalDisponivel ?? 0;
+        setTotalDisponivel(disp);
+        const max = Math.min(50, disp);
+        setQuantidade((q) => {
+          if (max <= 0) return 0;
+          if (q < 1) return Math.min(5, max);
+          return Math.min(q, max);
+        });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setTotalDisponivel(0);
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setAContar(false);
+      });
+    return () => ctrl.abort();
+  }, [classe, unidadeSel, temaSel]);
+
+  const maxPermitido = Math.min(50, totalDisponivel);
+  const presetsDisponiveis = [3, 5, 10, 15, 20].filter((n) => n < maxPermitido);
+  const unidadeActiva = unidades.find((u) => u.numero === unidadeSel);
 
   async function gerar() {
+    if (maxPermitido <= 0) return;
+    const qtdSegura = Math.max(1, Math.min(maxPermitido, quantidade));
+    setQuantidade(qtdSegura);
     setAEscanear(true);
     setErro(null);
     const t0 = Date.now();
@@ -77,72 +126,144 @@ function GeradorExercicios() {
         metodo: 'POST',
         corpo: {
           classe,
-          unidades: unidadesSel.length ? unidadesSel : undefined,
-          temas: temasSel.length ? temasSel : undefined,
-          quantidade,
+          unidades: unidadeSel !== null ? [unidadeSel] : undefined,
+          temas: temaSel ? [temaSel] : undefined,
+          quantidade: qtdSegura,
         },
       });
-      const falta = Math.max(0, 1500 - (Date.now() - t0));
+      const falta = Math.max(0, 1400 - (Date.now() - t0));
       if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
       setQuiz(r.perguntas);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Não foi possível gerar os exercícios.');
+      setErro(e instanceof ErroApi ? e.message : 'Não foi possível preparar os exercícios.');
     } finally {
       setAEscanear(false);
     }
   }
 
   return (
-    <AppShell titulo="Iniciar Exercícios" subtitulo="Sorteio aleatório com correcção em tempo real" voltarPara="/dashboard/">
+    <AppShell
+      titulo="Exercícios Oficiais"
+      subtitulo="Questões do programa curricular com nota 0–20"
+      voltarPara="/dashboard/"
+    >
       {aEscanear && <ScannerExercicios quantidade={quantidade} />}
 
       {quiz ? (
         <QuizInteractivo perguntas={quiz} aoReiniciar={gerar} aoFechar={() => setQuiz(null)} />
       ) : (
         <section className="painel-filtros">
+          {/* Passo 1: Classe (recolhível) */}
           <div className="filtro-passo">
-            <div className="filtro-passo__cabeca">
-              <span className="filtro-num">1</span>
-              <div>
-                <h2>Escolha a Classe</h2>
-                <p>Perguntas seleccionadas aleatoriamente do banco D1</p>
+            <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+              <div className="filtro-passo__esq">
+                <span className={`filtro-num${!classeExpandida ? ' concluido' : ''}`}>
+                  {!classeExpandida ? <FontAwesomeIcon icon={faCheck} /> : '1'}
+                </span>
+                <div>
+                  <h2>Classe</h2>
+                  {classeExpandida && <p>Questões oficiais baseadas no programa curricular</p>}
+                </div>
               </div>
-            </div>
-            <div className="pills-classes">
-              {CLASSES.map((c) => (
-                <button key={c} type="button" className={`pill-classe${classe === c ? ' activo' : ''}`} onClick={() => setClasse(c)}>
-                  {c}ª Classe
+              {!classeExpandida && (
+                <button type="button" className="btn-alterar-filtro" onClick={() => setClasseExpandida(true)}>
+                  <FontAwesomeIcon icon={faRotate} /> Trocar
                 </button>
-              ))}
+              )}
             </div>
+
+            {classeExpandida ? (
+              <div className="pills-classes">
+                {CLASSES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`pill-classe${classe === c ? ' activo' : ''}`}
+                    onClick={() => {
+                      setClasse(c);
+                      setClasseExpandida(false);
+                    }}
+                  >
+                    {c}ª Classe
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="filtro-seleccionado">
+                <strong>{classe}ª Classe</strong>
+                <small>Programa Oficial de TIC</small>
+              </div>
+            )}
           </div>
 
+          {/* Passo 2: Unidade Temática (opcional, oculta as outras ao escolher) */}
           <div className="filtro-passo">
-            <div className="filtro-passo__cabeca">
-              <span className="filtro-num">2</span>
-              <div>
-                <h2>Filtrar por Unidade Temática (opcional)</h2>
-                <p>Deixe sem selecção para sortear de toda a {classe}ª Classe</p>
+            <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+              <div className="filtro-passo__esq">
+                <span className={`filtro-num${unidadeActiva && !unidadesExpandidas ? ' concluido' : ''}`}>
+                  {unidadeActiva && !unidadesExpandidas ? <FontAwesomeIcon icon={faCheck} /> : '2'}
+                </span>
+                <div>
+                  <h2>Unidade Temática (opcional)</h2>
+                  {unidadesExpandidas && <p>Escolha uma unidade ou deixe todas da {classe}ª Classe</p>}
+                </div>
               </div>
+              {unidadeActiva && !unidadesExpandidas && (
+                <div className="filtro-atalhos">
+                  <button
+                    type="button"
+                    className="btn-alterar-filtro"
+                    onClick={() => setUnidadesExpandidas(true)}
+                  >
+                    <FontAwesomeIcon icon={faRotate} /> Trocar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-alterar-filtro"
+                    onClick={() => {
+                      setUnidadeSel(null);
+                      setUnidadesExpandidas(true);
+                    }}
+                  >
+                    Todas
+                  </button>
+                </div>
+              )}
             </div>
 
             {carregando ? (
               <SkeletonLista quantidade={2} />
             ) : unidades.length === 0 ? (
-              <Vazio titulo="Sem conteúdos nesta classe" texto="Ainda não existem perguntas publicadas para esta classe." />
+              <Vazio titulo="Sem conteúdos nesta classe" texto="Ainda não existem questões publicadas para esta classe." />
+            ) : !unidadesExpandidas && unidadeActiva ? (
+              <div className="filtro-seleccionado">
+                <span className="badge badge--suave">{unidadeActiva.trimestre}</span>
+                <strong>
+                  Unidade {unidadeActiva.numero}: {unidadeActiva.titulo}
+                </strong>
+              </div>
             ) : (
               <div className="grelha-unidades">
                 {unidades.map((u) => {
-                  const sel = unidadesSel.includes(u.numero);
+                  const sel = unidadeSel === u.numero;
                   return (
-                    <button key={u.numero} type="button" className={`card-filtro${sel ? ' activo' : ''}`} onClick={() => toggleU(u.numero)}>
+                    <button
+                      key={u.numero}
+                      type="button"
+                      className={`card-filtro${sel ? ' activo' : ''}`}
+                      onClick={() => {
+                        setUnidadeSel(u.numero);
+                        setUnidadesExpandidas(false);
+                      }}
+                    >
                       <div className="card-filtro__topo">
                         <span className="badge badge--suave">{u.trimestre}</span>
-                        <FontAwesomeIcon icon={sel ? faCheckSquare : faSquare} className="card-filtro__check" />
+                        <small>{u.total_subtemas} subtemas</small>
                       </div>
-                      <strong>Unidade {u.numero}: {u.titulo}</strong>
-                      <small>{u.total_subtemas} subtemas</small>
+                      <strong>
+                        Unidade {u.numero}: {u.titulo}
+                      </strong>
                     </button>
                   );
                 })}
@@ -150,62 +271,134 @@ function GeradorExercicios() {
             )}
           </div>
 
+          {/* Passo 3: Tema (opcional, oculta os outros ao escolher) */}
           {temas.length > 0 && (
             <div className="filtro-passo animar-entrada">
-              <div className="filtro-passo__cabeca">
-                <span className="filtro-num">3</span>
-                <div>
-                  <h2>Filtrar por Tema (opcional)</h2>
-                  <p>Marque temas específicos se quiser focar o treino</p>
+              <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+                <div className="filtro-passo__esq">
+                  <span className={`filtro-num${temaSel && !temasExpandidos ? ' concluido' : ''}`}>
+                    {temaSel && !temasExpandidos ? <FontAwesomeIcon icon={faCheck} /> : '3'}
+                  </span>
+                  <div>
+                    <h2>Tema (opcional)</h2>
+                    {temasExpandidos && <p>Foque num tema específico ou mantenha toda a unidade</p>}
+                  </div>
                 </div>
-              </div>
-              <div className="grelha-temas">
-                {temas.map((t) => {
-                  const sel = temasSel.includes(t.tema);
-                  return (
-                    <button key={t.tema} type="button" className={`chip-tema${sel ? ' activo' : ''}`} onClick={() => toggleT(t.tema)}>
-                      <FontAwesomeIcon icon={sel ? faCheckSquare : faSquare} />
-                      <span><strong>{t.tema}</strong></span>
+                {temaSel && !temasExpandidos && (
+                  <div className="filtro-atalhos">
+                    <button type="button" className="btn-alterar-filtro" onClick={() => setTemasExpandidos(true)}>
+                      <FontAwesomeIcon icon={faRotate} /> Trocar
                     </button>
-                  );
-                })}
+                    <button
+                      type="button"
+                      className="btn-alterar-filtro"
+                      onClick={() => {
+                        setTemaSel(null);
+                        setTemasExpandidos(true);
+                      }}
+                    >
+                      Todos
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {!temasExpandidos && temaSel ? (
+                <div className="filtro-seleccionado">
+                  <strong>{temaSel}</strong>
+                </div>
+              ) : (
+                <div className="grelha-temas">
+                  {temas.map((t) => (
+                    <button
+                      key={t.tema}
+                      type="button"
+                      className={`chip-tema${temaSel === t.tema ? ' activo' : ''}`}
+                      onClick={() => {
+                        setTemaSel(t.tema);
+                        setTemasExpandidos(false);
+                      }}
+                    >
+                      <span>
+                        <strong>{t.tema}</strong>
+                        <small>
+                          {t.total_subtemas} {t.total_subtemas === 1 ? 'subtema' : 'subtemas'}
+                        </small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
+          {/* Passo 4: Número de questões (estritamente limitado ao totalDisponivel!) */}
           <div className="filtro-passo">
             <div className="filtro-passo__cabeca">
               <span className="filtro-num">
                 <FontAwesomeIcon icon={faSliders} />
               </span>
               <div>
-                <h2>Quantas perguntas quer responder?</h2>
-                <p>Correcção em tempo real + explicação disponível a cada pergunta</p>
+                <h2>Número de questões</h2>
+                {aContar ? (
+                  <Skeleton largura="210px" altura="14px" />
+                ) : (
+                  <p>
+                    Existem <strong>{totalDisponivel}</strong>{' '}
+                    {totalDisponivel === 1 ? 'questão oficial disponível' : 'questões oficiais disponíveis'} para esta
+                    selecção (máximo permitido: <strong>{maxPermitido}</strong>).
+                  </p>
+                )}
               </div>
             </div>
-            <div className="seletor-qtd">
-              {[5, 10, 15, 20].map((n) => (
-                <button key={n} type="button" className={`pill-qtd${quantidade === n ? ' activo' : ''}`} onClick={() => setQuantidade(n)}>
-                  {n} perguntas
+
+            {!aContar && maxPermitido > 0 && (
+              <div className="seletor-qtd">
+                {presetsDisponiveis.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`pill-qtd${quantidade === n ? ' activo' : ''}`}
+                    onClick={() => setQuantidade(n)}
+                  >
+                    {n} questões
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={`pill-qtd${quantidade === maxPermitido ? ' activo' : ''}`}
+                  onClick={() => setQuantidade(maxPermitido)}
+                >
+                  Máximo ({maxPermitido})
                 </button>
-              ))}
-              <label className="qtd-manual">
-                <span>Outro:</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={quantidade}
-                  onChange={(e) => setQuantidade(Math.max(1, Math.min(50, Number(e.target.value) || 5)))}
-                />
-              </label>
-            </div>
+                <label className="qtd-manual">
+                  <span>Escolher (1–{maxPermitido}):</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={maxPermitido}
+                    value={quantidade}
+                    onChange={(e) => {
+                      const bruto = Number(e.target.value);
+                      if (!Number.isFinite(bruto)) return;
+                      setQuantidade(Math.max(1, Math.min(maxPermitido, Math.trunc(bruto))));
+                    }}
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           {erro && <Aviso mensagem={erro} />}
 
-          <button type="button" className="btn btn--primario btn--lg btn--bloco" disabled={unidades.length === 0} onClick={gerar}>
-            <FontAwesomeIcon icon={faBolt} /> Gerar {quantidade} exercícios aleatórios
+          <button
+            type="button"
+            className="btn btn--primario btn--bloco"
+            disabled={aContar || maxPermitido <= 0 || quantidade < 1}
+            onClick={gerar}
+          >
+            <FontAwesomeIcon icon={faBolt} /> Iniciar exercício ({quantidade}{' '}
+            {quantidade === 1 ? 'questão oficial' : 'questões oficiais'})
           </button>
         </section>
       )}

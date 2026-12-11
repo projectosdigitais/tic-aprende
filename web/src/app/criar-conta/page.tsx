@@ -19,11 +19,9 @@ import {
   faCircleExclamation,
   faArrowRight,
   faArrowLeft,
-  faSpinner,
 } from '@fortawesome/free-solid-svg-icons';
-import { faGoogle } from '@fortawesome/free-brands-svg-icons';
 import Logo from '@/components/Logo';
-import ModalInfo from '@/components/ModalInfo';
+import IconeGoogle from '@/components/IconeGoogle';
 import { SkeletonLista } from '@/components/Estados';
 import { useAuth } from '@/context/AuthContext';
 import { apiAuth, ErroApi } from '@/lib/api';
@@ -58,7 +56,6 @@ function FormularioCriarConta() {
   const [confirmar, setConfirmar] = useState('');
   const [verSenha, setVerSenha] = useState(false);
   const [aceito, setAceito] = useState(false);
-  const [verTermos, setVerTermos] = useState(false);
   const [erros, setErros] = useState<Erros>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -80,7 +77,12 @@ function FormularioCriarConta() {
     if (campo === 'nome') return validarNome(valor) ?? undefined;
     if (campo === 'celular') return validarCelular(valor) ?? undefined;
     if (campo === 'nivel') return valor ? undefined : 'Escolha Estudante ou Professor.';
-    if (campo === 'classe') return valor ? undefined : dados.nivel === 'professor' ? 'Seleccione a classe que lecciona.' : 'Seleccione a sua classe.';
+    if (campo === 'classe')
+      return valor
+        ? undefined
+        : dados.nivel === 'professor'
+          ? 'Seleccione a classe que lecciona.'
+          : 'Seleccione a sua classe.';
     if (campo === 'escola') return validarEscola(valor) ?? undefined;
     return undefined;
   }
@@ -153,12 +155,12 @@ function FormularioCriarConta() {
 
     if (!completarPerfil) {
       const e: Erros = {};
-      if (!aceito) e.termos = 'É necessário aceitar os Termos de Uso e Privacidade.';
+      if (!aceito) e.termos = 'É necessário aceitar os Termos de Uso e Privacidade para criar conta.';
       if (metodo === 'email') {
         const errEmail = validarEmail(email);
         if (errEmail) e.email = errEmail;
         if (!forca.valido) e.senha = 'A senha deve ter pelo menos 8 caracteres, com letras e números.';
-        if (confirmar !== senha) e.confirmar = 'As senhas não coincidem.';
+        if (confirmar !== senha) e.confirmar = 'As senhas introduzidas não coincidem.';
       }
       setErros(e);
       if (Object.keys(e).length > 0) return;
@@ -178,7 +180,7 @@ function FormularioCriarConta() {
         ? mensagemErroAuth(codigo)
         : e instanceof Error
           ? e.message
-          : 'Não foi possível criar a conta.';
+          : 'Não foi possível criar a conta. Tente novamente.';
       if (msg) setErroGeral(msg);
       setOcupado(false);
     }
@@ -190,19 +192,31 @@ function FormularioCriarConta() {
   return (
     <div className="auth-layout">
       <header className="auth-topo">
-        <Logo />
+        <Logo href="/" />
         {!completarPerfil && (
-          <Link href="/entrar/" className="btn btn--fantasma btn--sm">
+          <Link href="/entrar/" className="btn btn--contorno btn--sm">
             Já tenho conta
           </Link>
         )}
       </header>
 
-      <main className="auth-card">
+      <main className="auth-card auth-card--rel">
+        {ocupado && (
+          <div className="auth-loader-overlay" role="status" aria-live="polite">
+            <div className="loader-anel" />
+            <strong>A preparar a sua conta TIC-APRENDE…</strong>
+            <small>A configurar o seu perfil de estudo.</small>
+          </div>
+        )}
+
         <div className="passos-indicador" aria-hidden>
-          <div className="passo-dot activo"><span>1</span> Os teus dados</div>
+          <div className="passo-dot activo">
+            <span>1</span> Os teus dados
+          </div>
           <div className={`passo-linha${etapa === 2 || completarPerfil ? ' activa' : ''}`} />
-          <div className={`passo-dot${etapa === 2 || completarPerfil ? ' activo' : ''}`}><span>2</span> Autenticação</div>
+          <div className={`passo-dot${etapa === 2 || completarPerfil ? ' activo' : ''}`}>
+            <span>2</span> Autenticação
+          </div>
         </div>
 
         {etapa === 1 || completarPerfil ? (
@@ -210,11 +224,11 @@ function FormularioCriarConta() {
             <h1 className="auth-card__titulo">{completarPerfil ? 'Complete o seu perfil' : 'Criar conta'}</h1>
             <p className="auth-card__sub">
               {completarPerfil
-                ? 'Preencha os seus dados académicos para entrar no painel.'
+                ? 'Preencha os seus dados académicos para aceder ao painel.'
                 : 'Preencha os seus dados para personalizar o manual digital.'}
             </p>
 
-            <form className="form" onSubmit={avancar} noValidate>
+            <form className="form form--compacto" onSubmit={avancar} noValidate>
               <div className={`campo${erros.nome ? ' campo--erro' : valido('nome') ? ' campo--ok' : ''}`}>
                 <label htmlFor="nome">Nome completo</label>
                 <div className="input-wrap">
@@ -265,16 +279,28 @@ function FormularioCriarConta() {
                 <legend className="campo__legenda">Nível</legend>
                 <div className="escolha-dupla">
                   <label className={`card-opcao${dados.nivel === 'estudante' ? ' activo' : ''}`}>
-                    <input type="radio" name="nivel" value="estudante" checked={dados.nivel === 'estudante'} onChange={() => alterar('nivel', 'estudante')} />
+                    <input
+                      type="radio"
+                      name="nivel"
+                      value="estudante"
+                      checked={dados.nivel === 'estudante'}
+                      onChange={() => alterar('nivel', 'estudante')}
+                    />
                     <FontAwesomeIcon icon={faGraduationCap} className="card-opcao__icone" />
                     <strong>Estudante</strong>
-                    <small>Quero estudar e praticar</small>
+                    <small>Estudar e praticar</small>
                   </label>
                   <label className={`card-opcao${dados.nivel === 'professor' ? ' activo' : ''}`}>
-                    <input type="radio" name="nivel" value="professor" checked={dados.nivel === 'professor'} onChange={() => alterar('nivel', 'professor')} />
+                    <input
+                      type="radio"
+                      name="nivel"
+                      value="professor"
+                      checked={dados.nivel === 'professor'}
+                      onChange={() => alterar('nivel', 'professor')}
+                    />
                     <FontAwesomeIcon icon={faChalkboardUser} className="card-opcao__icone" />
                     <strong>Professor</strong>
-                    <small>Quero planear e ensinar</small>
+                    <small>Ensinar + exportar PDF</small>
                   </label>
                 </div>
                 {erros.nivel && (
@@ -323,17 +349,15 @@ function FormularioCriarConta() {
                 </div>
               )}
 
-              {erroGeral && <p className="alerta-inline" role="alert">{erroGeral}</p>}
+              {erroGeral && (
+                <p className="alerta-inline" role="alert">
+                  <FontAwesomeIcon icon={faCircleExclamation} /> <span>{erroGeral}</span>
+                </p>
+              )}
 
-              <button type="submit" className="btn btn--primario btn--bloco btn--lg" disabled={ocupado}>
+              <button type="submit" className="btn btn--primario btn--bloco" disabled={ocupado}>
                 {completarPerfil ? (
-                  ocupado ? (
-                    <>
-                      <FontAwesomeIcon icon={faSpinner} spin /> A guardar…
-                    </>
-                  ) : (
-                    'Concluir e entrar'
-                  )
+                  'Concluir e entrar'
                 ) : (
                   <>
                     Continuar para autenticação <FontAwesomeIcon icon={faArrowRight} />
@@ -347,19 +371,21 @@ function FormularioCriarConta() {
             <h1 className="auth-card__titulo">Tipo de autenticação</h1>
             <p className="auth-card__sub">Escolha como pretende aceder à sua conta TIC-APRENDE.</p>
 
-            <form className="form" onSubmit={concluir} noValidate>
+            <form className="form form--compacto" onSubmit={concluir} noValidate>
               <div className="escolha-dupla" role="radiogroup" aria-label="Tipo de autenticação">
                 <label className={`card-opcao${metodo === 'google' ? ' activo' : ''}`}>
                   <input type="radio" name="metodo" checked={metodo === 'google'} onChange={() => setMetodo('google')} />
-                  <FontAwesomeIcon icon={faGoogle} className="card-opcao__icone" />
+                  <span className="card-opcao__google">
+                    <IconeGoogle tamanho={24} />
+                  </span>
                   <strong>Conta Google</strong>
-                  <small>Rápido e sem nova senha</small>
+                  <small>Rápido, sem nova senha</small>
                 </label>
                 <label className={`card-opcao${metodo === 'email' ? ' activo' : ''}`}>
                   <input type="radio" name="metodo" checked={metodo === 'email'} onChange={() => setMetodo('email')} />
                   <FontAwesomeIcon icon={faEnvelope} className="card-opcao__icone" />
                   <strong>Email e Senha</strong>
-                  <small>Com qualquer endereço</small>
+                  <small>Qualquer endereço</small>
                 </label>
               </div>
 
@@ -448,28 +474,32 @@ function FormularioCriarConta() {
                 <input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} />
                 <span>
                   Li e aceito os{' '}
-                  <button type="button" className="link-inline" onClick={() => setVerTermos(true)}>
+                  <Link href="/termos/" target="_blank" rel="noopener noreferrer" className="link-inline">
                     Termos de Uso e Privacidade
-                  </button>
+                  </Link>
                   .
                 </span>
               </label>
               {erros.termos && <span className="campo__erro">{erros.termos}</span>}
 
-              {erroGeral && <p className="alerta-inline" role="alert">{erroGeral}</p>}
+              {erroGeral && (
+                <p className="alerta-inline" role="alert">
+                  <FontAwesomeIcon icon={faCircleExclamation} /> <span>{erroGeral}</span>
+                </p>
+              )}
 
               <div className="linha-accoes">
                 <button type="button" className="btn btn--contorno" onClick={() => setEtapa(1)} disabled={ocupado}>
                   <FontAwesomeIcon icon={faArrowLeft} /> Voltar
                 </button>
-                <button type="submit" className={`btn ${metodo === 'google' ? 'btn--google' : 'btn--primario'}`} disabled={ocupado}>
-                  {ocupado ? (
+                <button
+                  type="submit"
+                  className={`btn ${metodo === 'google' ? 'btn--google' : 'btn--primario'}`}
+                  disabled={ocupado}
+                >
+                  {metodo === 'google' ? (
                     <>
-                      <FontAwesomeIcon icon={faSpinner} spin /> A criar…
-                    </>
-                  ) : metodo === 'google' ? (
-                    <>
-                      <FontAwesomeIcon icon={faGoogle} /> Criar com Google
+                      <IconeGoogle tamanho={18} /> Criar com Google
                     </>
                   ) : (
                     'Criar conta'
@@ -480,8 +510,6 @@ function FormularioCriarConta() {
           </>
         )}
       </main>
-
-      <ModalInfo slug={verTermos ? 'termos' : null} aoFechar={() => setVerTermos(false)} />
     </div>
   );
 }

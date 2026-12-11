@@ -18,6 +18,11 @@ import {
   faMagnifyingGlassMinus,
   faChevronDown,
   faChevronUp,
+  faFilePdf,
+  faChalkboardUser,
+  faRotate,
+  faSpinner,
+  faCheck,
 } from '@fortawesome/free-solid-svg-icons';
 import RotaProtegida from '@/components/RotaProtegida';
 import AppShell from '@/components/AppShell';
@@ -27,27 +32,37 @@ import QuizInteractivo from '@/components/QuizInteractivo';
 import { Aviso, SkeletonLista, Vazio } from '@/components/Estados';
 import { useAuth } from '@/context/AuthContext';
 import { apiConteudos, ErroApi } from '@/lib/api';
+import { gerarPdfApontamentoProfessor } from '@/lib/gerarPdfProfessor';
 import { CLASSES } from '@/lib/util';
 import type { ConteudoSubtema, PerguntaGerada, SubtemaFiltro, TemaFiltro, UnidadeFiltro } from '@/lib/tipos';
 
 function EstudarCascata() {
   const { perfil } = useAuth();
-  const qClasse = Number(useSearchParams().get('classe'));
-  const classeInicial = CLASSES.includes(qClasse as (typeof CLASSES)[number]) ? qClasse : (perfil?.classe ?? 7);
+  const qClasseRaw = useSearchParams().get('classe');
+  const qClasse = Number(qClasseRaw);
+  const temClasseNaUrl = CLASSES.includes(qClasse as (typeof CLASSES)[number]);
+  const ehProfessor = perfil?.nivel === 'professor';
 
-  // Estado dos filtros em cascata
-  const [classe, setClasse] = useState<number>(classeInicial);
+  // Estado dos filtros em cascata (com recolhimento automático das opções não seleccionadas)
+  const [classe, setClasse] = useState<number | null>(temClasseNaUrl ? qClasse : null);
+  const [classeExpandida, setClasseExpandida] = useState<boolean>(!temClasseNaUrl);
+
   const [unidades, setUnidades] = useState<UnidadeFiltro[]>([]);
   const [unidadesSel, setUnidadesSel] = useState<number[]>([]);
+  const [unidadesExpandidas, setUnidadesExpandidas] = useState<boolean>(true);
+
   const [temas, setTemas] = useState<TemaFiltro[]>([]);
   const [temasSel, setTemasSel] = useState<string[]>([]);
+  const [temasExpandidos, setTemasExpandidos] = useState<boolean>(true);
+
   const [subtemas, setSubtemas] = useState<SubtemaFiltro[]>([]);
   const [subtemasSel, setSubtemasSel] = useState<number[]>([]);
 
-  const [carregandoUnid, setCarregandoUnid] = useState(true);
+  const [carregandoUnid, setCarregandoUnid] = useState(false);
   const [carregandoTemas, setCarregandoTemas] = useState(false);
   const [carregandoSubs, setCarregandoSubs] = useState(false);
   const [carregandoConteudo, setCarregandoConteudo] = useState(false);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   // Estado dos conteúdos carregados + controles de sistema
@@ -59,20 +74,31 @@ function EstudarCascata() {
   const [mostrarSugestoes, setMostrarSugestoes] = useState(false);
   const [escalaFonte, setEscalaFonte] = useState<number>(100);
 
-  // Estado do gerador aleatório de exercícios (com Scanner!)
+  // Estado dos exercícios curriculares (limite exacto de perguntas disponíveis)
   const [qtdPerguntas, setQtdPerguntas] = useState<number>(5);
   const [aEscanear, setAEscanear] = useState(false);
   const [quizPerguntas, setQuizPerguntas] = useState<PerguntaGerada[] | null>(null);
 
-  // 1) Carrega Unidades Temáticas quando a Classe muda
+  // 1) Carrega Unidades Temáticas quando a Classe é seleccionada
   useEffect(() => {
+    if (!classe) {
+      setUnidades([]);
+      setUnidadesSel([]);
+      setTemas([]);
+      setTemasSel([]);
+      setSubtemas([]);
+      setSubtemasSel([]);
+      return;
+    }
     const ctrl = new AbortController();
     setCarregandoUnid(true);
     setErro(null);
     setUnidades([]);
     setUnidadesSel([]);
+    setUnidadesExpandidas(true);
     setTemas([]);
     setTemasSel([]);
+    setTemasExpandidos(true);
     setSubtemas([]);
     setSubtemasSel([]);
     setConteudos([]);
@@ -83,15 +109,15 @@ function EstudarCascata() {
       .then((r) => setUnidades(r.unidades))
       .catch((e) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
-        setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar unidades.');
+        setErro(e instanceof ErroApi ? e.message : 'Erro ao carregar unidades temáticas.');
       })
       .finally(() => !ctrl.signal.aborted && setCarregandoUnid(false));
     return () => ctrl.abort();
   }, [classe]);
 
-  // 2) Carrega Temas quando Unidades seleccionadas mudam
+  // 2) Carrega Temas quando a Unidade seleccionada muda
   useEffect(() => {
-    if (unidadesSel.length === 0) {
+    if (!classe || unidadesSel.length === 0) {
       setTemas([]);
       setTemasSel([]);
       setSubtemas([]);
@@ -101,6 +127,7 @@ function EstudarCascata() {
     const ctrl = new AbortController();
     setCarregandoTemas(true);
     setTemasSel([]);
+    setTemasExpandidos(true);
     setSubtemas([]);
     setSubtemasSel([]);
 
@@ -117,9 +144,9 @@ function EstudarCascata() {
     return () => ctrl.abort();
   }, [classe, unidadesSel]);
 
-  // 3) Carrega Subtemas quando Temas seleccionados mudam
+  // 3) Carrega Subtemas quando o Tema seleccionado muda
   useEffect(() => {
-    if (temasSel.length === 0) {
+    if (!classe || temasSel.length === 0) {
       setSubtemas([]);
       setSubtemasSel([]);
       return;
@@ -142,18 +169,30 @@ function EstudarCascata() {
     return () => ctrl.abort();
   }, [classe, unidadesSel, temasSel]);
 
-  const toggleUnidade = (n: number) =>
-    setUnidadesSel((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]));
+  // Ao escolher classe → oculta as outras automaticamente
+  function escolherClasse(c: number) {
+    setClasse(c);
+    setClasseExpandida(false);
+  }
 
-  const toggleTema = (t: string) =>
-    setTemasSel((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
+  // Ao escolher unidade temática → oculta as outras automaticamente
+  function escolherUnidade(n: number) {
+    setUnidadesSel([n]);
+    setUnidadesExpandidas(false);
+  }
+
+  // Ao escolher tema → oculta os outros automaticamente
+  function escolherTema(t: string) {
+    setTemasSel([t]);
+    setTemasExpandidos(false);
+  }
 
   const toggleSubtema = (id: number) =>
     setSubtemasSel((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   // 4) Carregar conteúdos completos + resumos dos subtemas marcados
   async function carregarConteudos() {
-    if (subtemasSel.length === 0) return;
+    if (!classe || subtemasSel.length === 0) return;
     setCarregandoConteudo(true);
     setErro(null);
     setQuizPerguntas(null);
@@ -175,19 +214,20 @@ function EstudarCascata() {
     }
   }
 
-  // 5) Gerar exercícios aleatórios com animação Scanner
+  // 5) Gerar exercícios oficiais do programa com limite exacto
   async function gerarExercicios() {
-    if (subtemasSel.length === 0) return;
+    if (!classe || subtemasSel.length === 0 || totalPerguntasDisp <= 0) return;
+    const qtdSegura = Math.max(1, Math.min(totalPerguntasDisp, qtdPerguntas));
+    setQtdPerguntas(qtdSegura);
     setAEscanear(true);
     setErro(null);
     const inicio = Date.now();
     try {
       const r = await apiConteudos<{ perguntas: PerguntaGerada[] }>('/exercicios/gerar', {
         metodo: 'POST',
-        corpo: { classe, subtemaIds: subtemasSel, quantidade: qtdPerguntas },
+        corpo: { classe, subtemaIds: subtemasSel, quantidade: qtdSegura },
       });
-      // Garante pelo menos 1.5s de animação scanner suave
-      const falta = Math.max(0, 1500 - (Date.now() - inicio));
+      const falta = Math.max(0, 1400 - (Date.now() - inicio));
       if (falta > 0) await new Promise((ok) => setTimeout(ok, falta));
       setQuizPerguntas(r.perguntas);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -198,100 +238,190 @@ function EstudarCascata() {
     }
   }
 
-  const opcoesQtd = [3, 5, 10, 15].filter((n) => n < totalPerguntasDisp);
+  // Privilégio de Professor: Exportar apontamento em PDF com cabeçalho oficial TIC-APRENDE
+  async function exportarPdfProfessor() {
+    if (!perfil || conteudos.length === 0 || gerandoPdf) return;
+    setGerandoPdf(true);
+    setErro(null);
+    try {
+      await gerarPdfApontamentoProfessor(conteudos, perfil);
+    } catch {
+      setErro('Não foi possível gerar o PDF do apontamento. Tente novamente.');
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
+
+  const unidadeActiva = unidades.find((u) => unidadesSel.includes(u.numero));
+  const temaActivo = temas.find((t) => temasSel.includes(t.tema));
+  const maxPermitido = Math.min(50, totalPerguntasDisp);
+  const opcoesQtd = [3, 5, 10, 15].filter((n) => n < maxPermitido);
 
   return (
-    <AppShell titulo="Estudar Conteúdo" subtitulo={`${classe}ª Classe · Filtros em cascata`} voltarPara="/dashboard/">
+    <AppShell
+      titulo="Estudar Conteúdo"
+      subtitulo={classe ? `${classe}ª Classe · Programa Oficial de TIC` : 'Seleccione a classe para começar'}
+      voltarPara="/dashboard/"
+    >
       {aEscanear && <ScannerExercicios quantidade={qtdPerguntas} />}
 
-      {/* Barra recolhível dos filtros quando já existem conteúdos */}
+      {/* Barra recolhível quando já existem conteúdos carregados */}
       {conteudos.length > 0 && !quizPerguntas && (
         <button type="button" className="barra-filtros-toggle" onClick={() => setFiltrosAbertos((v) => !v)}>
           <span>
-            <FontAwesomeIcon icon={faSliders} /> Filtros activos: <strong>{classe}ª Classe</strong> ·{' '}
-            {conteudos.length} {conteudos.length === 1 ? 'subtema' : 'subtemas'}
+            <FontAwesomeIcon icon={faSliders} /> <strong>{classe}ª Classe</strong> · {conteudos.length}{' '}
+            {conteudos.length === 1 ? 'subtema' : 'subtemas'}
           </span>
           <FontAwesomeIcon icon={filtrosAbertos ? faChevronUp : faChevronDown} />
         </button>
       )}
 
-      {/* PAINEL DE FILTROS EM CASCATA */}
+      {/* PAINEL DE FILTROS RECOLHÍVEIS EM CASCATA */}
       {filtrosAbertos && !quizPerguntas && (
         <section className="painel-filtros">
-          {/* Passo 1: Classe */}
+          {/* Passo 1: Classe (ao escolher, oculta as outras) */}
           <div className="filtro-passo">
-            <div className="filtro-passo__cabeca">
-              <span className="filtro-num">1</span>
-              <div>
-                <h2>Seleccione a Classe</h2>
-                <p>Escolha o nível de ensino (1º ou 2º Ciclo)</p>
+            <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+              <div className="filtro-passo__esq">
+                <span className={`filtro-num${classe && !classeExpandida ? ' concluido' : ''}`}>
+                  {classe && !classeExpandida ? <FontAwesomeIcon icon={faCheck} /> : '1'}
+                </span>
+                <div>
+                  <h2>Classe</h2>
+                  {!classe && <p>Escolha o nível de ensino (7ª à 12ª Classe)</p>}
+                </div>
               </div>
-            </div>
-            <div className="pills-classes">
-              {CLASSES.map((c) => (
+              {classe && !classeExpandida && (
                 <button
-                  key={c}
                   type="button"
-                  className={`pill-classe${classe === c ? ' activo' : ''}`}
-                  onClick={() => setClasse(c)}
+                  className="btn-alterar-filtro"
+                  onClick={() => setClasseExpandida(true)}
                 >
-                  {c}ª Classe
+                  <FontAwesomeIcon icon={faRotate} /> Trocar
                 </button>
-              ))}
+              )}
             </div>
-          </div>
 
-          {/* Passo 2: Unidades Temáticas */}
-          <div className="filtro-passo">
-            <div className="filtro-passo__cabeca">
-              <span className="filtro-num">2</span>
-              <div>
-                <h2>Unidades Temáticas disponíveis</h2>
-                <p>Seleccione uma ou mais unidades da {classe}ª Classe</p>
+            {classeExpandida || !classe ? (
+              <div className="pills-classes">
+                {CLASSES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`pill-classe${classe === c ? ' activo' : ''}`}
+                    onClick={() => escolherClasse(c)}
+                  >
+                    {c}ª Classe
+                  </button>
+                ))}
               </div>
-            </div>
-
-            {carregandoUnid ? (
-              <SkeletonLista quantidade={3} />
-            ) : unidades.length === 0 ? (
-              <Vazio titulo="Sem unidades publicadas" texto="Sincronize os conteúdos desta classe a partir da planilha." />
             ) : (
-              <div className="grelha-unidades">
-                {unidades.map((u) => {
-                  const sel = unidadesSel.includes(u.numero);
-                  return (
-                    <button
-                      key={u.numero}
-                      type="button"
-                      className={`card-filtro${sel ? ' activo' : ''}`}
-                      onClick={() => toggleUnidade(u.numero)}
-                    >
-                      <div className="card-filtro__topo">
-                        <span className="badge badge--suave">{u.trimestre}</span>
-                        <FontAwesomeIcon icon={sel ? faCheckSquare : faSquare} className="card-filtro__check" />
-                      </div>
-                      <strong>Unidade {u.numero}: {u.titulo}</strong>
-                      <small>{u.total_temas} temas · {u.total_subtemas} subtemas</small>
-                    </button>
-                  );
-                })}
+              <div className="filtro-seleccionado">
+                <strong>{classe}ª Classe</strong>
+                <small>{classe <= 9 ? '1º Ciclo do Ensino Secundário' : '2º Ciclo do Ensino Secundário'}</small>
               </div>
             )}
           </div>
 
-          {/* Passo 3: Temas */}
-          {unidadesSel.length > 0 && (
+          {/* Passo 2: Unidade Temática (ao escolher, oculta as outras) */}
+          {classe && (
             <div className="filtro-passo animar-entrada">
-              <div className="filtro-passo__cabeca">
-                <span className="filtro-num">3</span>
-                <div>
-                  <h2>Seleccione o Tema</h2>
-                  <p>Pode escolher um ou vários temas</p>
+              <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+                <div className="filtro-passo__esq">
+                  <span className={`filtro-num${unidadeActiva && !unidadesExpandidas ? ' concluido' : ''}`}>
+                    {unidadeActiva && !unidadesExpandidas ? <FontAwesomeIcon icon={faCheck} /> : '2'}
+                  </span>
+                  <div>
+                    <h2>Unidade Temática</h2>
+                    {(!unidadeActiva || unidadesExpandidas) && (
+                      <p>Seleccione a unidade da {classe}ª Classe</p>
+                    )}
+                  </div>
                 </div>
+                {unidadeActiva && !unidadesExpandidas && (
+                  <button
+                    type="button"
+                    className="btn-alterar-filtro"
+                    onClick={() => setUnidadesExpandidas(true)}
+                  >
+                    <FontAwesomeIcon icon={faRotate} /> Trocar
+                  </button>
+                )}
+              </div>
+
+              {carregandoUnid ? (
+                <SkeletonLista quantidade={3} />
+              ) : unidades.length === 0 ? (
+                <Vazio titulo="Sem unidades publicadas" texto="Ainda não existem conteúdos sincronizados para esta classe." />
+              ) : !unidadesExpandidas && unidadeActiva ? (
+                <div className="filtro-seleccionado">
+                  <span className="badge badge--suave">{unidadeActiva.trimestre}</span>
+                  <strong>
+                    Unidade {unidadeActiva.numero}: {unidadeActiva.titulo}
+                  </strong>
+                </div>
+              ) : (
+                <div className="grelha-unidades">
+                  {unidades.map((u) => {
+                    const sel = unidadesSel.includes(u.numero);
+                    return (
+                      <button
+                        key={u.numero}
+                        type="button"
+                        className={`card-filtro${sel ? ' activo' : ''}`}
+                        onClick={() => escolherUnidade(u.numero)}
+                      >
+                        <div className="card-filtro__topo">
+                          <span className="badge badge--suave">{u.trimestre}</span>
+                          <small>
+                            {u.total_temas} {u.total_temas === 1 ? 'tema' : 'temas'}
+                          </small>
+                        </div>
+                        <strong>
+                          Unidade {u.numero}: {u.titulo}
+                        </strong>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Passo 3: Tema (ao escolher, oculta os outros) */}
+          {unidadeActiva && (
+            <div className="filtro-passo animar-entrada">
+              <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
+                <div className="filtro-passo__esq">
+                  <span className={`filtro-num${temaActivo && !temasExpandidos ? ' concluido' : ''}`}>
+                    {temaActivo && !temasExpandidos ? <FontAwesomeIcon icon={faCheck} /> : '3'}
+                  </span>
+                  <div>
+                    <h2>Tema</h2>
+                    {(!temaActivo || temasExpandidos) && <p>Escolha o tema que deseja estudar</p>}
+                  </div>
+                </div>
+                {temaActivo && !temasExpandidos && (
+                  <button
+                    type="button"
+                    className="btn-alterar-filtro"
+                    onClick={() => setTemasExpandidos(true)}
+                  >
+                    <FontAwesomeIcon icon={faRotate} /> Trocar
+                  </button>
+                )}
               </div>
 
               {carregandoTemas ? (
                 <SkeletonLista quantidade={2} />
+              ) : !temasExpandidos && temaActivo ? (
+                <div className="filtro-seleccionado">
+                  <strong>{temaActivo.tema}</strong>
+                  <small>
+                    {temaActivo.total_subtemas}{' '}
+                    {temaActivo.total_subtemas === 1 ? 'subtema disponível' : 'subtemas disponíveis'}
+                  </small>
+                </div>
               ) : (
                 <div className="grelha-temas">
                   {temas.map((t) => {
@@ -301,12 +431,13 @@ function EstudarCascata() {
                         key={`${t.numero_unidade_tematica}-${t.tema}`}
                         type="button"
                         className={`chip-tema${sel ? ' activo' : ''}`}
-                        onClick={() => toggleTema(t.tema)}
+                        onClick={() => escolherTema(t.tema)}
                       >
-                        <FontAwesomeIcon icon={sel ? faCheckSquare : faSquare} />
                         <span>
                           <strong>{t.tema}</strong>
-                          <small>{t.total_subtemas} {t.total_subtemas === 1 ? 'subtema' : 'subtemas'}</small>
+                          <small>
+                            {t.total_subtemas} {t.total_subtemas === 1 ? 'subtema' : 'subtemas'}
+                          </small>
                         </span>
                       </button>
                     );
@@ -317,14 +448,14 @@ function EstudarCascata() {
           )}
 
           {/* Passo 4: Subtemas (múltipla marcação) */}
-          {temasSel.length > 0 && (
+          {temaActivo && (
             <div className="filtro-passo animar-entrada">
               <div className="filtro-passo__cabeca filtro-passo__cabeca--split">
                 <div className="filtro-passo__esq">
                   <span className="filtro-num">4</span>
                   <div>
-                    <h2>Marque os Subtemas</h2>
-                    <p>Marque quantos subtemas quiser estudar agora</p>
+                    <h2>Subtemas</h2>
+                    <p>Marque um ou vários subtemas</p>
                   </div>
                 </div>
                 {subtemas.length > 0 && (
@@ -363,7 +494,7 @@ function EstudarCascata() {
                           <FontAwesomeIcon icon={marcado ? faCheckSquare : faSquare} className="item-subtema__check" />
                           <span className="item-subtema__texto">
                             <strong>{s.subtema}</strong>
-                            <small>{s.tema} · {s.trimestre}</small>
+                            <small>{s.trimestre}</small>
                           </span>
                         </button>
                       </li>
@@ -375,14 +506,14 @@ function EstudarCascata() {
               <div className="filtro-rodape">
                 <button
                   type="button"
-                  className="btn btn--primario btn--lg btn--bloco"
+                  className="btn btn--primario btn--bloco"
                   disabled={subtemasSel.length === 0 || carregandoConteudo}
                   onClick={carregarConteudos}
                 >
                   <FontAwesomeIcon icon={faBookOpen} />{' '}
                   {carregandoConteudo
                     ? 'A preparar conteúdos…'
-                    : `Estudar ${subtemasSel.length} ${subtemasSel.length === 1 ? 'subtema seleccionado' : 'subtemas seleccionados'}`}
+                    : `Estudar ${subtemasSel.length} ${subtemasSel.length === 1 ? 'subtema' : 'subtemas'}`}
                 </button>
               </div>
             </div>
@@ -391,10 +522,9 @@ function EstudarCascata() {
       )}
 
       {erro && <Aviso mensagem={erro} />}
-
       {carregandoConteudo && <SkeletonLista quantidade={3} />}
 
-      {/* MODO QUIZ (quando gerou exercícios a partir dos conteúdos estudados) */}
+      {/* MODO QUIZ */}
       {quizPerguntas && (
         <QuizInteractivo
           perguntas={quizPerguntas}
@@ -403,11 +533,35 @@ function EstudarCascata() {
         />
       )}
 
-      {/* ÁREA DE ESTUDO: CONTEÚDOS + BOTÃO "VER APENAS RESUMO" + BOTÕES DE SISTEMA */}
+      {/* ÁREA DE ESTUDO: CONTEÚDOS + PRIVILÉGIO PDF DO PROFESSOR + RESUMO */}
       {!quizPerguntas && conteudos.length > 0 && (
         <div className="estudo-layout animar-entrada">
-          {/* Barra lateral / superior de botões do sistema */}
           <aside className="estudo-toolbar" aria-label="Controlos de leitura">
+            {/* Privilégio exclusivo de Professor */}
+            {ehProfessor && (
+              <div className="toolbar-grupo toolbar-professor">
+                <span className="toolbar-rotulo toolbar-rotulo--prof">
+                  <FontAwesomeIcon icon={faChalkboardUser} /> Modo Professor
+                </span>
+                <button
+                  type="button"
+                  className="btn btn--primario btn--sm btn--bloco"
+                  onClick={exportarPdfProfessor}
+                  disabled={gerandoPdf}
+                >
+                  {gerandoPdf ? (
+                    <>
+                      <FontAwesomeIcon icon={faSpinner} spin /> A gerar PDF…
+                    </>
+                  ) : (
+                    <>
+                      <FontAwesomeIcon icon={faFilePdf} /> Obter PDF (Apontamento)
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
             <div className="toolbar-grupo">
               <span className="toolbar-rotulo">Modo de leitura</span>
               <button
@@ -473,7 +627,7 @@ function EstudarCascata() {
               <article key={item.id} className="card-estudo">
                 <header className="card-estudo__cabeca">
                   <div className="card-estudo__badges">
-                    <span className="badge badge--verde">{item.classe}ª Classe</span>
+                    <span className="badge badge--azul">{item.classe}ª Classe</span>
                     <span className="badge badge--neutro">{item.trimestre}</span>
                     <span className="badge badge--suave">Unidade {item.numero_unidade_tematica}</span>
                   </div>
@@ -520,7 +674,7 @@ function EstudarCascata() {
                 {mostrarSugestoes && item.sugestoes && (
                   <div className="caixa-pedagogica caixa-pedagogica--sug">
                     <h4>
-                      <FontAwesomeIcon icon={faLightbulb} /> Sugestão para aprender melhor
+                      <FontAwesomeIcon icon={faLightbulb} /> Sugestão metodológica
                     </h4>
                     <Markdown texto={item.sugestoes} />
                   </div>
@@ -528,7 +682,7 @@ function EstudarCascata() {
               </article>
             ))}
 
-            {/* BLOCO INTERACTIVO: TESTAR OS MEUS CONHECIMENTOS */}
+            {/* BLOCO INTERACTIVO: TESTAR CONHECIMENTOS (LIMITE EXACTO, SEM "ALEATÓRIO") */}
             {totalPerguntasDisp > 0 && (
               <section className="card-testar">
                 <div className="card-testar__cabeca">
@@ -538,9 +692,10 @@ function EstudarCascata() {
                   <div>
                     <h3>Testar os meus conhecimentos</h3>
                     <p>
-                      Existem <strong>{totalPerguntasDisp} perguntas</strong> disponíveis no D1 para os{' '}
-                      <strong>{conteudos.length}</strong> {conteudos.length === 1 ? 'subtema carregado' : 'subtemas carregados'}.
-                      Escolha quantas quer responder:
+                      Existem <strong>{totalPerguntasDisp} questões oficiais</strong> do programa disponíveis para os{' '}
+                      <strong>{conteudos.length}</strong>{' '}
+                      {conteudos.length === 1 ? 'subtema carregado' : 'subtemas carregados'}. Escolha até{' '}
+                      <strong>{maxPermitido}</strong> questões:
                     </p>
                   </div>
                 </div>
@@ -553,33 +708,35 @@ function EstudarCascata() {
                       className={`pill-qtd${qtdPerguntas === n ? ' activo' : ''}`}
                       onClick={() => setQtdPerguntas(n)}
                     >
-                      {n} perguntas
+                      {n} questões
                     </button>
                   ))}
                   <button
                     type="button"
-                    className={`pill-qtd${qtdPerguntas === totalPerguntasDisp ? ' activo' : ''}`}
-                    onClick={() => setQtdPerguntas(totalPerguntasDisp)}
+                    className={`pill-qtd${qtdPerguntas === maxPermitido ? ' activo' : ''}`}
+                    onClick={() => setQtdPerguntas(maxPermitido)}
                   >
-                    Todas ({totalPerguntasDisp})
+                    Máximo ({maxPermitido})
                   </button>
                   <label className="qtd-manual">
-                    <span>Personalizar:</span>
+                    <span>Quantidade (1–{maxPermitido}):</span>
                     <input
                       type="number"
                       min={1}
-                      max={Math.min(50, totalPerguntasDisp)}
+                      max={maxPermitido}
                       value={qtdPerguntas}
                       onChange={(e) => {
-                        const v = Math.max(1, Math.min(Math.min(50, totalPerguntasDisp), Number(e.target.value) || 1));
-                        setQtdPerguntas(v);
+                        const bruto = Number(e.target.value);
+                        if (!Number.isFinite(bruto)) return;
+                        setQtdPerguntas(Math.max(1, Math.min(maxPermitido, Math.trunc(bruto))));
                       }}
                     />
                   </label>
                 </div>
 
-                <button type="button" className="btn btn--primario btn--lg btn--bloco" onClick={gerarExercicios}>
-                  <FontAwesomeIcon icon={faBolt} /> Gerar {qtdPerguntas} {qtdPerguntas === 1 ? 'exercício aleatório' : 'exercícios aleatórios'}
+                <button type="button" className="btn btn--primario btn--bloco" onClick={gerarExercicios}>
+                  <FontAwesomeIcon icon={faBolt} /> Iniciar exercício ({qtdPerguntas}{' '}
+                  {qtdPerguntas === 1 ? 'questão oficial' : 'questões oficiais'})
                 </button>
               </section>
             )}
