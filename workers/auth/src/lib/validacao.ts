@@ -55,6 +55,17 @@ export const esquemaActualizacaoPerfil = z
   .strict()
   .refine((o) => Object.keys(o).length > 0, { message: 'Nada para actualizar.' });
 
+export const esquemaAdminEditarPerfil = z
+  .object({
+    nome: nome.optional(),
+    celular: celular.optional(),
+    nivel: z.enum(['estudante', 'professor']).optional(),
+    classe: classe.optional(),
+    escola: texto(2, 120, 'Escola').optional(),
+  })
+  .strict()
+  .refine((o) => Object.keys(o).length > 0, { message: 'Nada para actualizar.' });
+
 export const esquemaErroEstudo = z
   .object({
     chave: z

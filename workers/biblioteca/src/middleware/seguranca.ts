@@ -1,12 +1,21 @@
 import type { MiddlewareHandler } from 'hono';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import type { AppEnv } from '../types';
+import type { AppEnv, Env } from '../types';
 
 const JWKS = createRemoteJWKSet(
   new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com')
 );
 
 const FORMATO_JWT = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
+
+export function ehAdmin(env: Env, email: string | null | undefined): boolean {
+  if (!email) return false;
+  const lista = (env.ADMIN_EMAILS ?? 'projectosdigitais08@gmail.com')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return lista.includes(email.trim().toLowerCase());
+}
 
 export const exigirAutenticacao: MiddlewareHandler<AppEnv> = async (c, next) => {
   const cabecalho = c.req.header('Authorization') ?? '';
@@ -37,6 +46,14 @@ export const exigirAutenticacao: MiddlewareHandler<AppEnv> = async (c, next) => 
     return c.json({ erro: 'Sessão inválida ou expirada.' }, 401);
   }
 
+  await next();
+};
+
+export const exigirAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const u = c.get('utilizador');
+  if (!u || !ehAdmin(c.env, u.email)) {
+    return c.json({ erro: 'Acesso restrito a administradores.' }, 403);
+  }
   await next();
 };
 

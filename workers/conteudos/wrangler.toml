@@ -7,6 +7,7 @@ main = "src/index.ts"
 compatibility_date = "2026-03-01"
 workers_dev = true
 preview_urls = false
+keep_vars = true
 
 [observability]
 enabled = true
@@ -17,6 +18,7 @@ enabled = true
 [vars]
 ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
 FIREBASE_PROJECT_ID = "__FIREBASE_PROJECT_ID__"
+ADMIN_EMAILS = "projectosdigitais08@gmail.com"
 
 [[d1_databases]]
 binding = "DB"

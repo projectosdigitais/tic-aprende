@@ -158,3 +158,43 @@ export async function apagarSubdocumento(
   if (r.status === 404) return;
   if (!r.ok) throw new Error(`Firestore DELETE SUB ${r.status}`);
 }
+
+export async function listarColecao(
+  env: Env,
+  colecao: string,
+  limiteMax = 500
+): Promise<(Documento & { id: string })[]> {
+  const token = await obterTokenAcesso(env);
+  const todos: (Documento & { id: string })[] = [];
+  let pageToken: string | undefined;
+
+  while (todos.length < limiteMax) {
+    const qs = new URLSearchParams({ pageSize: '100' });
+    if (pageToken) qs.set('pageToken', pageToken);
+    const r = await fetch(`${base(env)}/${colecao}?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error(`Firestore LIST ${r.status}`);
+    const json = (await r.json()) as {
+      documents?: { name?: string; fields?: Record<string, Record<string, unknown>> }[];
+      nextPageToken?: string;
+    };
+    for (const d of json.documents ?? []) {
+      todos.push(decodificarDoc(d));
+    }
+    if (!json.nextPageToken) break;
+    pageToken = json.nextPageToken;
+  }
+  return todos;
+}
+
+export async function apagarDocumento(env: Env, colecao: string, id: string): Promise<void> {
+  const token = await obterTokenAcesso(env);
+  const r = await fetch(`${base(env)}/${colecao}/${segmentoSeguro(id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (r.status === 404) return;
+  if (!r.ok) throw new Error(`Firestore DELETE ${r.status}`);
+}

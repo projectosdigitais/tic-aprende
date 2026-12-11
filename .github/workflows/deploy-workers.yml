@@ -95,7 +95,7 @@ jobs:
           fi
 
   deploy-biblioteca:
-    name: Worker 3 — Biblioteca / Supabase
+    name: Worker 3 — Biblioteca / Supabase (credenciais apenas no Worker)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -112,26 +112,13 @@ jobs:
       - name: Instalar dependências (Biblioteca)
         run: npm install --no-audit --no-fund
 
-      - name: Preencher wrangler.toml (Biblioteca)
+      - name: Preencher wrangler.toml (Biblioteca — sem credenciais Supabase no GitHub)
         env:
           ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_BUCKET: ${{ vars.SUPABASE_BUCKET }}
         run: |
-          BUCKET="${SUPABASE_BUCKET:-biblioteca}"
           sed -i "s|__ALLOWED_ORIGINS__|${ALLOWED_ORIGINS}|g" wrangler.toml
           sed -i "s|__FIREBASE_PROJECT_ID__|${FIREBASE_PROJECT_ID}|g" wrangler.toml
-          sed -i "s|__SUPABASE_URL__|${SUPABASE_URL}|g" wrangler.toml
-          sed -i "s|__SUPABASE_BUCKET__|${BUCKET}|g" wrangler.toml
 
-      - name: Publicar Worker tic-aprende-biblioteca
+      - name: Publicar Worker tic-aprende-biblioteca (mantém segredos/variáveis do Cloudflare)
         run: npx wrangler deploy
-
-      - name: Definir segredo SUPABASE_KEY (quando configurado)
-        env:
-          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
-        run: |
-          if [ -n "$SUPABASE_KEY" ]; then
-            printf '%s' "$SUPABASE_KEY" | npx wrangler secret put SUPABASE_KEY
-          fi

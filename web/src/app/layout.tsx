@@ -44,6 +44,9 @@ export const metadata: Metadata = {
   applicationName: 'TIC-APRENDE',
   manifest: '/manifest.json',
   referrer: 'strict-origin-when-cross-origin',
+  verification: {
+    google: 'LeUPzIC4Vt9TGt5PoDjdmMKoquym_so5EggfS6cn_5s',
+  },
   alternates: {
     canonical: '/',
   },

@@ -1,17 +1,15 @@
 # =====================================================================
 # TIC-APRENDE — Worker 3: Biblioteca Digital (Supabase Storage + DB)
-# Comunica EXCLUSIVAMENTE com o Supabase para livros e programas em PDF.
-#
-# Para activar com a sua conta Supabase, basta definir no GitHub:
-#   - Variable: SUPABASE_URL     (ex.: https://xxxxx.supabase.co)
-#   - Variable: SUPABASE_BUCKET  (opcional, padrão: biblioteca)
-#   - Secret:   SUPABASE_KEY     (service_role ou anon key do Supabase)
+# As credenciais do Supabase (SUPABASE_URL, SUPABASE_KEY,
+# SUPABASE_PUBLISHABLE_KEY) ficam EXCLUSIVAMENTE nas variáveis/segredos
+# deste Worker na Cloudflare — NUNCA no GitHub!
 # =====================================================================
 name = "tic-aprende-biblioteca"
 main = "src/index.ts"
 compatibility_date = "2026-03-01"
 workers_dev = true
 preview_urls = false
+keep_vars = true
 
 [observability]
 enabled = true
@@ -22,8 +20,8 @@ enabled = true
 [vars]
 ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
 FIREBASE_PROJECT_ID = "__FIREBASE_PROJECT_ID__"
-SUPABASE_URL = "__SUPABASE_URL__"
-SUPABASE_BUCKET = "__SUPABASE_BUCKET__"
+ADMIN_EMAILS = "projectosdigitais08@gmail.com"
+SUPABASE_BUCKET = "biblioteca"
 SUPABASE_TABELA = "livros"
 
 [[ratelimits]]

@@ -78,6 +78,31 @@ export function apiBiblioteca<T>(caminho: string, opcoes: Opcoes = {}): Promise<
   return chamar<T>(BIBLIOTECA_BASE, caminho, opcoes);
 }
 
+/** Envia formulário multipart (PDF + metadados) autenticado para o Worker da Biblioteca. */
+export async function enviarFormBiblioteca<T>(caminho: string, formData: FormData): Promise<T> {
+  if (!BIBLIOTECA_BASE) {
+    throw new ErroApi(503, 'Serviço da Biblioteca temporariamente indisponível.');
+  }
+  const token = await obterTokenSeguro();
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${BIBLIOTECA_BASE}/v1${caminho}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      body: formData,
+      credentials: 'omit',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ErroApi(0, 'Sem ligação ao servidor durante o envio do PDF. Verifique a internet.');
+  }
+  const dados = (await resposta.json().catch(() => ({}))) as { erro?: string };
+  if (!resposta.ok) {
+    throw new ErroApi(resposta.status, dados.erro ?? 'Não foi possível enviar o ficheiro PDF.');
+  }
+  return dados as T;
+}
+
 /** Obtém o PDF autenticado em Blob a partir do Worker da Biblioteca (para capa página 1, pré-visualização ou download). */
 export async function obterPdfBiblioteca(
   caminho: string,

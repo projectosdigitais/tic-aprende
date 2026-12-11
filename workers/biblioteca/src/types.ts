@@ -7,8 +7,10 @@ export interface Env {
   RL_SENSIVEL: LimitadorTaxa;
   ALLOWED_ORIGINS: string;
   FIREBASE_PROJECT_ID: string;
+  ADMIN_EMAILS?: string;
   SUPABASE_URL?: string;
   SUPABASE_KEY?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_BUCKET?: string;
   SUPABASE_TABELA?: string;
 }
@@ -34,4 +36,6 @@ export interface LivroBiblioteca {
   caminho: string | null;
   tamanho_kb: number | null;
   disponivel: boolean;
+  publicado?: boolean;
+  origem?: 'tabela' | 'storage' | 'catalogo';
 }

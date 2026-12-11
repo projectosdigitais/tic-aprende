@@ -8,7 +8,9 @@ export interface Env {
   RL_SENSIVEL: LimitadorTaxa;
   ALLOWED_ORIGINS: string;
   FIREBASE_PROJECT_ID: string;
+  ADMIN_EMAILS?: string;
   SYNC_SECRET?: string;
+  SHEETS_WEBHOOK_URL?: string;
 }
 
 export interface Utilizador {

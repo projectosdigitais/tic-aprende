@@ -3,8 +3,8 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import type { AppEnv, LinhaClasse } from './types';
-import { exigirAutenticacao, exigirChaveSync, limitarTaxa } from './middleware/seguranca';
+import type { AppEnv, Env, LinhaClasse } from './types';
+import { exigirAdmin, exigirAutenticacao, exigirChaveSync, limitarTaxa } from './middleware/seguranca';
 import { tabelaDaClasse, tituloUnidade, inteiroEntre, urlSegura } from './lib/tabelas';
 import { extrairPerguntas, embaralhar } from './lib/perguntas';
 
@@ -17,6 +17,147 @@ async function lerJson(req: { header: (k: string) => string | undefined; json: (
     return await req.json();
   } catch {
     return undefined;
+  }
+}
+
+function limparLinhaUnica(s: string): string {
+  return s.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function validarObjectivosInfinitivo(texto: string): string | null {
+  const linhas = texto
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[-•*]\s*/, '').trim())
+    .filter(Boolean);
+  if (linhas.length === 0) return 'Indique pelo menos um objectivo de aprendizagem.';
+  for (const obj of linhas) {
+    const primeira = (obj.split(/\s+/)[0] ?? '').toLowerCase().replace(/[^a-zà-ú-]/g, '');
+    if (!/(ar|er|ir|or)(-se)?$/.test(primeira)) {
+      return `Cada objectivo deve começar por verbo no infinitivo (verifique: "${primeira || obj.slice(0, 20)}").`;
+    }
+  }
+  return null;
+}
+
+const esquemaPerguntaEstruturada = z
+  .object({
+    tipo: z.enum(['multipla', 'vf']),
+    enunciado: z.string().trim().min(6, 'Enunciado demasiado curto.').max(600),
+    opcoes: z.array(z.string().trim().min(1).max(260)).max(4).optional(),
+    respostaCorrecta: z.string().trim().min(1).max(20),
+    explicacao: z.string().trim().min(6, 'Explicação obrigatória.').max(900),
+  })
+  .superRefine((p, ctx) => {
+    if (p.tipo === 'multipla') {
+      if (!p.opcoes || p.opcoes.length !== 4 || p.opcoes.some((o) => !o.trim())) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Múltipla escolha exige 4 opções preenchidas (A, B, C e D).' });
+      }
+      if (!/^[A-D]$/.test(p.respostaCorrecta.toUpperCase())) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A resposta correcta deve ser A, B, C ou D.' });
+      }
+    } else if (!/^(Verdadeiro|Falso)$/i.test(p.respostaCorrecta)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A resposta de V/F deve ser Verdadeiro ou Falso.' });
+    }
+  });
+
+const esquemaSubtemaAdmin = z
+  .object({
+    disciplina: z.string().trim().min(1).max(60).default('TIC'),
+    trimestre: z.enum(['1º Trimestre', '2º Trimestre', '3º Trimestre']),
+    numero_unidade_tematica: z.coerce.number().int().min(1).max(20),
+    unidade_titulo: z.string().trim().min(3, 'Título da unidade obrigatório.').max(240),
+    tema: z.string().trim().min(2, 'Tema obrigatório.').max(240),
+    subtema: z.string().trim().min(2, 'Subtema obrigatório.').max(280),
+    conteudos: z.string().trim().min(40, 'O conteúdo didáctico deve ter pelo menos 40 caracteres.').max(30000),
+    resumo: z.string().trim().min(20, 'O resumo deve ter pelo menos 20 caracteres.').max(5000),
+    objectivos: z.string().trim().min(10, 'Os objectivos são obrigatórios.').max(4000),
+    sugestoes: z.string().trim().min(10, 'As sugestões pedagógicas são obrigatórias.').max(4000),
+    perguntasLista: z
+      .array(esquemaPerguntaEstruturada)
+      .min(3, 'Cada subtema deve ter no mínimo 3 perguntas completas.')
+      .max(25, 'Máximo de 25 perguntas por subtema.'),
+  })
+  .strict();
+
+function serializarPerguntas(lista: z.infer<typeof esquemaPerguntaEstruturada>[]) {
+  const letras = ['A', 'B', 'C', 'D'];
+  const pLinhas: string[] = [];
+  const oLinhas: string[] = [];
+  const rLinhas: string[] = [];
+  const eLinhas: string[] = [];
+
+  lista.forEach((q, idx) => {
+    const n = idx + 1;
+    const enun = limparLinhaUnica(q.enunciado).replace(/^\(V\/F\)\s*/i, '');
+    if (q.tipo === 'vf') {
+      const resp = q.respostaCorrecta.toLowerCase().startsWith('v') ? 'Verdadeiro' : 'Falso';
+      pLinhas.push(`${n}. (V/F) ${enun}`);
+      oLinhas.push(`${n}. Verdadeiro | Falso`);
+      rLinhas.push(`${n}. ${resp}`);
+    } else {
+      const opcs = (q.opcoes ?? []).slice(0, 4).map((txt, i) => `${letras[i]}) ${limparLinhaUnica(txt)}`);
+      pLinhas.push(`${n}. ${enun}`);
+      oLinhas.push(`${n}. ${opcs.join(' | ')}`);
+      rLinhas.push(`${n}. ${q.respostaCorrecta.toUpperCase()}`);
+    }
+    eLinhas.push(`${n}. ${limparLinhaUnica(q.explicacao)}`);
+  });
+
+  return {
+    perguntas: pLinhas.join('\n'),
+    opcoes: oLinhas.join('\n'),
+    respostas: rLinhas.join('\n'),
+    explicacao: eLinhas.join('\n'),
+  };
+}
+
+/** Envia a tabela classe_X do D1 para o Web App do Google Apps Script (backup automático D1 → Planilha). */
+async function backupD1ParaPlanilha(
+  env: Env,
+  classe: number
+): Promise<{ enviado: boolean; motivo?: string; totalLinhas?: number }> {
+  const webhook = (env.SHEETS_WEBHOOK_URL ?? '').trim();
+  const chave = (env.SYNC_SECRET ?? '').trim();
+  if (!webhook || !webhook.startsWith('https://')) {
+    return { enviado: false, motivo: 'Webhook da planilha não configurado no Worker.' };
+  }
+  if (!chave) {
+    return { enviado: false, motivo: 'SYNC_SECRET ausente no Worker.' };
+  }
+
+  const tabela = tabelaDaClasse(classe);
+  if (!tabela) return { enviado: false, motivo: 'Classe inválida.' };
+
+  const { results } = await env.DB.prepare(`SELECT * FROM ${tabela} ORDER BY ordem, id`).all<LinhaClasse>();
+  const linhas = results.map((r) => ({
+    classe: r.classe,
+    disciplina: r.disciplina,
+    trimestre: r.trimestre,
+    numero_unidade_tematica: r.numero_unidade_tematica,
+    unidade_titulo: tituloUnidade(classe, r.numero_unidade_tematica, r.unidade_titulo),
+    tema: r.tema,
+    subtema: r.subtema,
+    conteudos: r.conteudos,
+    resumo: r.resumo,
+    objectivos: r.objectivos,
+    perguntas: r.perguntas,
+    opcoes: r.opcoes,
+    respostas: r.respostas,
+    explicacao: r.explicacao,
+    sugestoes: r.sugestoes,
+  }));
+
+  try {
+    const resp = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({ acao: 'backup_d1_para_planilha', chave, classe, linhas }),
+    });
+    if (!resp.ok) return { enviado: false, motivo: `Planilha respondeu HTTP ${resp.status}.` };
+    return { enviado: true, totalLinhas: linhas.length };
+  } catch (e) {
+    return { enviado: false, motivo: e instanceof Error ? e.message : 'Falha de rede ao contactar planilha.' };
   }
 }
 
@@ -40,7 +181,7 @@ app.use('*', async (c, next) => {
     .filter(Boolean);
   return cors({
     origin: (origem) => (permitidas.includes(origem) ? origem : null),
-    allowMethods: ['GET', 'POST', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization', 'X-Sync-Key'],
     maxAge: 600,
     credentials: false,
@@ -49,12 +190,12 @@ app.use('*', async (c, next) => {
 
 // 3) Métodos e tamanho de corpo
 app.use('*', async (c, next) => {
-  if (!['GET', 'POST', 'OPTIONS'].includes(c.req.method)) {
+  if (!['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'].includes(c.req.method)) {
     return c.json({ erro: 'Método não permitido.' }, 405);
   }
   await next();
 });
-app.use('/v1/admin/*', bodyLimit({ maxSize: 2 * 1024 * 1024, onError: (c) => c.json({ erro: 'Lote demasiado grande.' }, 413) }));
+app.use('/v1/admin/*', bodyLimit({ maxSize: 4 * 1024 * 1024, onError: (c) => c.json({ erro: 'Lote demasiado grande.' }, 413) }));
 app.use('*', async (c, next) => {
   if (c.req.path.startsWith('/v1/admin/')) return next();
   return bodyLimit({ maxSize: 32 * 1024, onError: (ctx) => ctx.json({ erro: 'Pedido demasiado grande.' }, 413) })(c, next);
@@ -68,8 +209,6 @@ v1.get('/saude', (c) => c.json({ estado: 'ok', servico: 'tic-aprende-conteudos',
 // =====================================================================
 // FILTROS EM CASCATA: Classe → Unidades → Temas → Subtemas
 // =====================================================================
-
-// GET /v1/filtros/unidades?classe=7
 v1.get('/filtros/unidades', exigirAutenticacao, async (c) => {
   const classe = inteiroEntre(c.req.query('classe'), 7, 12);
   const tabela = classe ? tabelaDaClasse(classe) : null;
@@ -95,7 +234,6 @@ v1.get('/filtros/unidades', exigirAutenticacao, async (c) => {
   return c.json({ classe, unidades });
 });
 
-// GET /v1/filtros/temas?classe=7&unidades=1,2
 v1.get('/filtros/temas', exigirAutenticacao, async (c) => {
   const classe = inteiroEntre(c.req.query('classe'), 7, 12);
   const tabela = classe ? tabelaDaClasse(classe) : null;
@@ -133,7 +271,6 @@ v1.get('/filtros/temas', exigirAutenticacao, async (c) => {
   return c.json({ classe, temas: results });
 });
 
-// POST /v1/filtros/subtemas  { classe, unidades?: number[], temas?: string[] }
 const esquemaSubtemas = z
   .object({
     classe: z.coerce.number().int().min(7).max(12),
@@ -151,7 +288,6 @@ v1.post('/filtros/subtemas', exigirAutenticacao, async (c) => {
 
   const condicoes: string[] = [];
   const params: unknown[] = [];
-
   if (unidades.length > 0) {
     condicoes.push(`numero_unidade_tematica IN (${unidades.map(() => '?').join(',')})`);
     params.push(...unidades);
@@ -176,7 +312,7 @@ v1.post('/filtros/subtemas', exigirAutenticacao, async (c) => {
 });
 
 // =====================================================================
-// CARREGAR CONTEÚDOS E RESUMOS DOS SUBTEMAS MARCADOS
+// CONTEÚDOS E RESUMOS DOS SUBTEMAS MARCADOS
 // =====================================================================
 const esquemaEstudar = z
   .object({
@@ -245,7 +381,6 @@ v1.post('/exercicios/contagem', exigirAutenticacao, async (c) => {
 
   const condicoes: string[] = [];
   const params: unknown[] = [];
-
   if (subtemaIds.length > 0) {
     condicoes.push(`id IN (${subtemaIds.map(() => '?').join(',')})`);
     params.push(...subtemaIds);
@@ -289,7 +424,6 @@ v1.post('/exercicios/gerar', exigirAutenticacao, limitarTaxa('sensivel'), async 
 
   const condicoes: string[] = [];
   const params: unknown[] = [];
-
   if (subtemaIds.length > 0) {
     condicoes.push(`id IN (${subtemaIds.map(() => '?').join(',')})`);
     params.push(...subtemaIds);
@@ -311,12 +445,11 @@ v1.post('/exercicios/gerar', exigirAutenticacao, limitarTaxa('sensivel'), async 
 
   const banco = results.flatMap(extrairPerguntas);
   if (banco.length === 0) {
-    return c.json({ erro: 'Não foram encontradas perguntas para os filtros escolhidos.' }, 404);
+    return c.json({ erro: 'Não foram encontradas questões para os filtros escolhidos.' }, 404);
   }
 
   const escolhidas = embaralhar(banco).slice(0, Math.min(quantidade, banco.length));
 
-  // NUNCA envia respostaCorrecta nem explicacao antes de o utilizador responder!
   const perguntasPublicas = escolhidas.map((p) => ({
     chave: p.chave,
     linhaId: p.linhaId,
@@ -339,12 +472,11 @@ v1.post('/exercicios/gerar', exigirAutenticacao, limitarTaxa('sensivel'), async 
   });
 });
 
-// Correcção em tempo real (1 pergunta ou várias) — devolve se acertou, resposta certa e explicação!
 const esquemaCorrigir = z
   .object({
     classe: z.coerce.number().int().min(7).max(12),
     linhaId: z.coerce.number().int().positive(),
-    numero: z.coerce.number().int().min(1).max(30),
+    numero: z.coerce.number().int().min(1).max(40),
     respostaEscolhida: z.string().trim().min(1).max(40),
   })
   .strict();
@@ -390,7 +522,7 @@ v1.post('/exercicios/corrigir', exigirAutenticacao, limitarTaxa('sensivel'), asy
 });
 
 // =====================================================================
-// BIBLIOTECA (Tabela única `livros`)
+// BIBLIOTECA LEGADA NO D1 (mantida por compatibilidade)
 // =====================================================================
 v1.get('/livros', exigirAutenticacao, async (c) => {
   const q = c.req.query('classe');
@@ -425,6 +557,326 @@ v1.get('/livros', exigirAutenticacao, async (c) => {
 });
 
 // =====================================================================
+// ADMIN D1 — GESTÃO COMPLETA DE CONTEÚDOS + BACKUP BIDIRECCIONAL SHEETS
+// =====================================================================
+v1.get('/admin/d1/resumo', exigirAutenticacao, exigirAdmin, async (c) => {
+  const classes = [];
+  let totalSubtemasGeral = 0;
+  let totalPerguntasGeral = 0;
+
+  for (const cl of [7, 8, 9, 10, 11, 12]) {
+    const tabela = tabelaDaClasse(cl)!;
+    const { results } = await c.env.DB.prepare(`SELECT * FROM ${tabela} ORDER BY ordem, id`).all<LinhaClasse>();
+    const unidadesMap = new Map<number, { numero: number; trimestre: string; titulo: string; subtemas: number; perguntas: number }>();
+    const temasSet = new Set<string>();
+    let totalPerguntas = 0;
+
+    for (const r of results) {
+      temasSet.add(r.tema);
+      const qtdP = extrairPerguntas(r).length;
+      totalPerguntas += qtdP;
+      const u = unidadesMap.get(r.numero_unidade_tematica) ?? {
+        numero: r.numero_unidade_tematica,
+        trimestre: r.trimestre,
+        titulo: tituloUnidade(cl, r.numero_unidade_tematica, r.unidade_titulo),
+        subtemas: 0,
+        perguntas: 0,
+      };
+      u.subtemas += 1;
+      u.perguntas += qtdP;
+      unidadesMap.set(r.numero_unidade_tematica, u);
+    }
+
+    totalSubtemasGeral += results.length;
+    totalPerguntasGeral += totalPerguntas;
+
+    classes.push({
+      classe: cl,
+      nome: `${cl}ª Classe`,
+      tabela,
+      unidades: unidadesMap.size,
+      temas: temasSet.size,
+      subtemas: results.length,
+      perguntas: totalPerguntas,
+      listaUnidades: Array.from(unidadesMap.values()).sort((a, b) => a.numero - b.numero),
+    });
+  }
+
+  c.header('Cache-Control', 'no-store');
+  return c.json({
+    totalSubtemasGeral,
+    totalPerguntasGeral,
+    planilhaWebhookConfigurado: Boolean((c.env.SHEETS_WEBHOOK_URL ?? '').trim().startsWith('https://')),
+    classes,
+  });
+});
+
+v1.get('/admin/d1/classe/:classe', exigirAutenticacao, exigirAdmin, async (c) => {
+  const classe = inteiroEntre(c.req.param('classe'), 7, 12);
+  const tabela = classe ? tabelaDaClasse(classe) : null;
+  if (!classe || !tabela) return c.json({ erro: 'Classe inválida (7 a 12).' }, 400);
+
+  const { results } = await c.env.DB.prepare(`SELECT * FROM ${tabela} ORDER BY ordem, id`).all<LinhaClasse>();
+  const itens = results.map((r) => {
+    const estruturadas = extrairPerguntas(r).map((p) => ({
+      tipo: p.tipo,
+      enunciado: p.enunciado,
+      opcoes: p.tipo === 'multipla' ? p.opcoes.map((o) => o.texto) : ['Verdadeiro', 'Falso'],
+      respostaCorrecta: p.respostaCorrecta,
+      explicacao: p.explicacao,
+    }));
+    return {
+      id: r.id,
+      classe: r.classe,
+      disciplina: r.disciplina,
+      trimestre: r.trimestre,
+      numero_unidade_tematica: r.numero_unidade_tematica,
+      unidade_titulo: tituloUnidade(classe, r.numero_unidade_tematica, r.unidade_titulo),
+      tema: r.tema,
+      subtema: r.subtema,
+      conteudos: r.conteudos,
+      resumo: r.resumo,
+      objectivos: r.objectivos,
+      sugestoes: r.sugestoes,
+      ordem: r.ordem,
+      total_perguntas: estruturadas.length,
+      perguntasLista: estruturadas,
+    };
+  });
+
+  c.header('Cache-Control', 'no-store');
+  return c.json({ classe, tabela, total: itens.length, itens });
+});
+
+v1.post('/admin/d1/classe/:classe/subtema', exigirAutenticacao, exigirAdmin, limitarTaxa('sensivel'), async (c) => {
+  const classe = inteiroEntre(c.req.param('classe'), 7, 12);
+  const tabela = classe ? tabelaDaClasse(classe) : null;
+  if (!classe || !tabela) return c.json({ erro: 'Classe inválida (7 a 12).' }, 400);
+
+  const parsed = esquemaSubtemaAdmin.safeParse(await lerJson(c.req));
+  if (!parsed.success) {
+    return c.json(
+      {
+        erro: parsed.error.issues[0]?.message ?? 'Verifique todos os campos obrigatórios.',
+        detalhes: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.')}: ${i.message}`),
+      },
+      400
+    );
+  }
+
+  const d = parsed.data;
+  const errObj = validarObjectivosInfinitivo(d.objectivos);
+  if (errObj) return c.json({ erro: errObj }, 400);
+
+  const ser = serializarPerguntas(d.perguntasLista);
+  const maxOrdem = await c.env.DB.prepare(`SELECT COALESCE(MAX(ordem), 0) AS m FROM ${tabela}`).first<{ m: number }>();
+  const novaOrdem = (maxOrdem?.m ?? 0) + 1;
+
+  const res = await c.env.DB.prepare(
+    `INSERT INTO ${tabela}
+      (classe, disciplina, trimestre, numero_unidade_tematica, unidade_titulo,
+       tema, subtema, conteudos, resumo, objectivos,
+       perguntas, opcoes, respostas, explicacao, sugestoes, ordem, actualizado_em)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, datetime('now'))`
+  )
+    .bind(
+      classe,
+      d.disciplina,
+      d.trimestre,
+      d.numero_unidade_tematica,
+      d.unidade_titulo,
+      d.tema,
+      d.subtema,
+      d.conteudos,
+      d.resumo,
+      d.objectivos,
+      ser.perguntas,
+      ser.opcoes,
+      ser.respostas,
+      ser.explicacao,
+      d.sugestoes,
+      novaOrdem
+    )
+    .run();
+
+  const backupPlanilha = await backupD1ParaPlanilha(c.env, classe);
+
+  return c.json(
+    {
+      ok: true,
+      id: res.meta.last_row_id,
+      classe,
+      totalPerguntas: d.perguntasLista.length,
+      backupPlanilha,
+    },
+    201
+  );
+});
+
+v1.patch('/admin/d1/classe/:classe/subtema/:id', exigirAutenticacao, exigirAdmin, limitarTaxa('sensivel'), async (c) => {
+  const classe = inteiroEntre(c.req.param('classe'), 7, 12);
+  const id = inteiroEntre(c.req.param('id'), 1, 999999);
+  const tabela = classe ? tabelaDaClasse(classe) : null;
+  if (!classe || !tabela || !id) return c.json({ erro: 'Classe ou identificador inválido.' }, 400);
+
+  const parsed = esquemaSubtemaAdmin.safeParse(await lerJson(c.req));
+  if (!parsed.success) {
+    return c.json(
+      {
+        erro: parsed.error.issues[0]?.message ?? 'Verifique todos os campos obrigatórios.',
+        detalhes: parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.')}: ${i.message}`),
+      },
+      400
+    );
+  }
+
+  const d = parsed.data;
+  const errObj = validarObjectivosInfinitivo(d.objectivos);
+  if (errObj) return c.json({ erro: errObj }, 400);
+
+  const ser = serializarPerguntas(d.perguntasLista);
+  const res = await c.env.DB.prepare(
+    `UPDATE ${tabela}
+        SET disciplina = ?1,
+            trimestre = ?2,
+            numero_unidade_tematica = ?3,
+            unidade_titulo = ?4,
+            tema = ?5,
+            subtema = ?6,
+            conteudos = ?7,
+            resumo = ?8,
+            objectivos = ?9,
+            perguntas = ?10,
+            opcoes = ?11,
+            respostas = ?12,
+            explicacao = ?13,
+            sugestoes = ?14,
+            actualizado_em = datetime('now')
+      WHERE id = ?15`
+  )
+    .bind(
+      d.disciplina,
+      d.trimestre,
+      d.numero_unidade_tematica,
+      d.unidade_titulo,
+      d.tema,
+      d.subtema,
+      d.conteudos,
+      d.resumo,
+      d.objectivos,
+      ser.perguntas,
+      ser.opcoes,
+      ser.respostas,
+      ser.explicacao,
+      d.sugestoes,
+      id
+    )
+    .run();
+
+  if (!res.meta.changes) return c.json({ erro: 'Subtema não encontrado nesta classe.' }, 404);
+
+  const backupPlanilha = await backupD1ParaPlanilha(c.env, classe);
+  return c.json({ ok: true, id, classe, totalPerguntas: d.perguntasLista.length, backupPlanilha });
+});
+
+v1.delete('/admin/d1/classe/:classe/subtema/:id', exigirAutenticacao, exigirAdmin, limitarTaxa('sensivel'), async (c) => {
+  const classe = inteiroEntre(c.req.param('classe'), 7, 12);
+  const id = inteiroEntre(c.req.param('id'), 1, 999999);
+  const tabela = classe ? tabelaDaClasse(classe) : null;
+  if (!classe || !tabela || !id) return c.json({ erro: 'Classe ou identificador inválido.' }, 400);
+
+  await c.env.DB.prepare(`DELETE FROM ${tabela} WHERE id = ?1`).bind(id).run();
+  const backupPlanilha = await backupD1ParaPlanilha(c.env, classe);
+  return c.json({ ok: true, id, classe, backupPlanilha });
+});
+
+const esquemaSyncManual = z
+  .object({
+    direcao: z.enum(['d1_para_planilha', 'planilha_para_d1']),
+    classe: z.union([z.literal('todas'), z.coerce.number().int().min(7).max(12)]),
+  })
+  .strict();
+
+v1.post('/admin/d1/sincronizar-planilha', exigirAutenticacao, exigirAdmin, limitarTaxa('sensivel'), async (c) => {
+  const parsed = esquemaSyncManual.safeParse(await lerJson(c.req));
+  if (!parsed.success) return c.json({ erro: 'Parâmetros de sincronização inválidos.' }, 400);
+
+  const webhook = (c.env.SHEETS_WEBHOOK_URL ?? '').trim();
+  const chave = (c.env.SYNC_SECRET ?? '').trim();
+  if (!webhook || !webhook.startsWith('https://')) {
+    return c.json(
+      { erro: 'Configure a variável secreta SHEETS_WEBHOOK_URL (Web App do Google Apps Script) no Worker de Conteúdos.' },
+      503
+    );
+  }
+
+  const listaClasses = parsed.data.classe === 'todas' ? [7, 8, 9, 10, 11, 12] : [parsed.data.classe];
+  const resultados = [];
+
+  for (const cl of listaClasses) {
+    if (parsed.data.direcao === 'd1_para_planilha') {
+      const r = await backupD1ParaPlanilha(c.env, cl);
+      resultados.push({ classe: cl, ...r });
+    } else {
+      // Pede ao GAS para ler e validar a aba e devolver as linhas para importar no D1
+      const resp = await fetch(webhook, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        redirect: 'follow',
+        body: JSON.stringify({ acao: 'ler_planilha_para_d1', chave, classe: cl }),
+      });
+      if (!resp.ok) {
+        resultados.push({ classe: cl, ok: false, motivo: `Planilha respondeu HTTP ${resp.status}` });
+        continue;
+      }
+      const dados = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        erro?: string;
+        linhas?: z.infer<typeof esquemaLinhaSync>[];
+      };
+      if (!dados.ok || !Array.isArray(dados.linhas) || dados.linhas.length === 0) {
+        resultados.push({ classe: cl, ok: false, motivo: dados.erro ?? 'Sem linhas válidas na planilha.' });
+        continue;
+      }
+      const tabela = tabelaDaClasse(cl)!;
+      await c.env.DB.prepare(`DELETE FROM ${tabela}`).run();
+      const stmts = dados.linhas.map((l, idx) =>
+        c.env.DB.prepare(
+          `INSERT INTO ${tabela}
+            (classe, disciplina, trimestre, numero_unidade_tematica, unidade_titulo,
+             tema, subtema, conteudos, resumo, objectivos,
+             perguntas, opcoes, respostas, explicacao, sugestoes, ordem, actualizado_em)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, datetime('now'))`
+        ).bind(
+          cl,
+          l.disciplina || 'TIC',
+          l.trimestre,
+          l.numero_unidade_tematica,
+          tituloUnidade(cl, l.numero_unidade_tematica, l.unidade_titulo),
+          l.tema,
+          l.subtema,
+          l.conteudos,
+          l.resumo,
+          l.objectivos,
+          l.perguntas,
+          l.opcoes,
+          l.respostas,
+          l.explicacao,
+          l.sugestoes || '',
+          idx + 1
+        )
+      );
+      for (let i = 0; i < stmts.length; i += 25) {
+        await c.env.DB.batch(stmts.slice(i, i + 25));
+      }
+      resultados.push({ classe: cl, ok: true, subtemas: dados.linhas.length });
+    }
+  }
+
+  return c.json({ ok: true, direcao: parsed.data.direcao, resultados });
+});
+
+// =====================================================================
 // SINCRONIZAÇÃO SEGURA GOOGLE APPS SCRIPT → WORKER → D1 (classe_7..12)
 // =====================================================================
 const esquemaLinhaSync = z.object({
@@ -434,14 +886,14 @@ const esquemaLinhaSync = z.object({
   unidade_titulo: z.string().trim().max(240).optional(),
   tema: z.string().trim().min(2).max(240),
   subtema: z.string().trim().min(2).max(280),
-  conteudos: z.string().trim().min(20).max(20000),
-  resumo: z.string().trim().min(10).max(4000),
-  objectivos: z.string().trim().min(5).max(4000),
-  perguntas: z.string().trim().min(5).max(8000),
-  opcoes: z.string().trim().min(5).max(12000),
-  respostas: z.string().trim().min(1).max(2000),
-  explicacao: z.string().trim().min(5).max(12000),
-  sugestoes: z.string().trim().max(4000).default(''),
+  conteudos: z.string().trim().min(20).max(30000),
+  resumo: z.string().trim().min(10).max(5000),
+  objectivos: z.string().trim().min(5).max(5000),
+  perguntas: z.string().trim().min(5).max(25000),
+  opcoes: z.string().trim().min(5).max(35000),
+  respostas: z.string().trim().min(1).max(5000),
+  explicacao: z.string().trim().min(5).max(35000),
+  sugestoes: z.string().trim().max(5000).default(''),
 });
 
 const esquemaSync = z
@@ -455,19 +907,18 @@ v1.get('/admin/estado', limitarTaxa('sensivel'), exigirChaveSync, async (c) => {
   const classes = [];
   for (const cl of [7, 8, 9, 10, 11, 12]) {
     const tabela = tabelaDaClasse(cl)!;
-    const stats = await c.env.DB.prepare(
-      `SELECT COUNT(DISTINCT numero_unidade_tematica) AS unidades,
-              COUNT(DISTINCT tema) AS temas,
-              COUNT(*) AS subtemas
-         FROM ${tabela}`
-    ).first<{ unidades: number; temas: number; subtemas: number }>();
+    const { results } = await c.env.DB.prepare(`SELECT * FROM ${tabela}`).all<LinhaClasse>();
+    const unidades = new Set(results.map((r) => r.numero_unidade_tematica)).size;
+    const temas = new Set(results.map((r) => r.tema)).size;
+    const perguntas = results.reduce((acc, r) => acc + extrairPerguntas(r).length, 0);
     classes.push({
       classe: cl,
       nome: `${cl}ª Classe`,
       tabela,
-      unidades: stats?.unidades ?? 0,
-      temas: stats?.temas ?? 0,
-      subtemas: stats?.subtemas ?? 0,
+      unidades,
+      temas,
+      subtemas: results.length,
+      perguntas,
     });
   }
   c.header('Cache-Control', 'no-store');
@@ -489,7 +940,6 @@ v1.post('/admin/sincronizar-classe', limitarTaxa('sensivel'), exigirChaveSync, a
   const { classe, linhas } = parsed.data;
   const tabela = tabelaDaClasse(classe)!;
 
-  // Limpa apenas a tabela da classe seleccionada e grava os novos dados em lote
   await c.env.DB.prepare(`DELETE FROM ${tabela}`).run();
 
   const stmts = linhas.map((l, idx) =>
@@ -523,21 +973,20 @@ v1.post('/admin/sincronizar-classe', limitarTaxa('sensivel'), exigirChaveSync, a
     await c.env.DB.batch(stmts.slice(i, i + 25));
   }
 
-  const stats = await c.env.DB.prepare(
-    `SELECT COUNT(DISTINCT numero_unidade_tematica) AS unidades,
-            COUNT(DISTINCT tema) AS temas,
-            COUNT(*) AS subtemas
-       FROM ${tabela}`
-  ).first<{ unidades: number; temas: number; subtemas: number }>();
+  const { results: linhasGravadas } = await c.env.DB.prepare(`SELECT * FROM ${tabela}`).all<LinhaClasse>();
+  const unidades = new Set(linhasGravadas.map((r) => r.numero_unidade_tematica)).size;
+  const temas = new Set(linhasGravadas.map((r) => r.tema)).size;
+  const perguntas = linhasGravadas.reduce((acc, r) => acc + extrairPerguntas(r).length, 0);
 
   c.header('Cache-Control', 'no-store');
   return c.json({
     ok: true,
     classe,
     tabela,
-    unidades: stats?.unidades ?? 0,
-    temas: stats?.temas ?? 0,
-    subtemas: stats?.subtemas ?? linhas.length,
+    unidades,
+    temas,
+    subtemas: linhasGravadas.length,
+    perguntas,
   });
 });
 

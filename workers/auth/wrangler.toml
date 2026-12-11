@@ -17,6 +17,7 @@ enabled = true
 [vars]
 ALLOWED_ORIGINS = "__ALLOWED_ORIGINS__"
 FIREBASE_PROJECT_ID = "__FIREBASE_PROJECT_ID__"
+ADMIN_EMAILS = "projectosdigitais08@gmail.com"
 
 [[ratelimits]]
 name = "RL_GERAL"

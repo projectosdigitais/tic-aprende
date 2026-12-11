@@ -32,6 +32,7 @@ interface EstadoAuth {
   carregando: boolean;
   utilizador: User | null;
   perfil: Perfil | null;
+  ehAdmin: boolean;
   erroPerfil: string | null;
   recarregarPerfil: () => Promise<Perfil | null>;
   definirPerfil: (p: Perfil) => void;
@@ -43,9 +44,19 @@ const ContextoAuth = createContext<EstadoAuth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [utilizador, setUtilizador] = useState<User | null>(null);
   const [perfil, setPerfil] = useState<Perfil | null>(() => lerCache());
+  const [ehAdmin, setEhAdmin] = useState(false);
   const [erroPerfil, setErroPerfil] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const pedidoActual = useRef(0);
+
+  const verificarAdmin = useCallback(async () => {
+    try {
+      const r = await apiAuth<{ admin: boolean }>('/admin/verificar');
+      setEhAdmin(Boolean(r.admin));
+    } catch {
+      setEhAdmin(false);
+    }
+  }, []);
 
   const buscarPerfil = useCallback(async (): Promise<Perfil | null> => {
     const id = ++pedidoActual.current;
@@ -56,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         gravarCache(p);
         setErroPerfil(null);
       }
+      void verificarAdmin();
       return p;
     } catch (e) {
       if (id === pedidoActual.current) {
@@ -63,13 +75,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setPerfil(null);
           gravarCache(null);
           setErroPerfil(null);
+          void verificarAdmin();
         } else {
           setErroPerfil('Não foi possível sincronizar o seu perfil.');
         }
       }
       return null;
     }
-  }, []);
+  }, [verificarAdmin]);
 
   useEffect(() => {
     const auth = obterAuth();
@@ -78,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!u) {
         pedidoActual.current++;
         setPerfil(null);
+        setEhAdmin(false);
         gravarCache(null);
         setErroPerfil(null);
         setCarregando(false);
@@ -97,12 +111,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sair = useCallback(async () => {
     gravarCache(null);
+    setEhAdmin(false);
     await signOut(obterAuth());
   }, []);
 
   return (
     <ContextoAuth.Provider
-      value={{ carregando, utilizador, perfil, erroPerfil, recarregarPerfil: buscarPerfil, definirPerfil, sair }}
+      value={{
+        carregando,
+        utilizador,
+        perfil,
+        ehAdmin,
+        erroPerfil,
+        recarregarPerfil: buscarPerfil,
+        definirPerfil,
+        sair,
+      }}
     >
       {children}
     </ContextoAuth.Provider>
