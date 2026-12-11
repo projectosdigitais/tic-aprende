@@ -16,6 +16,7 @@ const CABECALHOS_ESPERADOS = [
   'disciplina',
   'trimestre',
   'numero_unidade_tematica',
+  'unidade_titulo',
   'tema',
   'subtema',
   'conteudos',
@@ -105,6 +106,7 @@ function doPost(e) {
           l.disciplina || 'TIC',
           l.trimestre || '',
           Number(l.numero_unidade_tematica || 1),
+          l.unidade_titulo || '',
           l.tema || '',
           l.subtema || '',
           l.conteudos || '',
@@ -433,6 +435,7 @@ function lerEValidarAba_(aba, classeEsperada) {
     const disciplina = get('disciplina') || 'TIC';
     const trimestre = get('trimestre');
     const numUnidade = parseInt(get('numero_unidade_tematica').replace(/\D/g, ''), 10);
+    const unidadeTitulo = idx.unidade_titulo !== undefined ? get('unidade_titulo') : '';
     const tema = get('tema');
     const subtema = get('subtema');
     const conteudos = get('conteudos');
@@ -473,6 +476,7 @@ function lerEValidarAba_(aba, classeEsperada) {
         disciplina: disciplina,
         trimestre: trimestre,
         numero_unidade_tematica: numUnidade,
+        unidade_titulo: unidadeTitulo,
         tema: tema,
         subtema: subtema,
         conteudos: conteudos,
